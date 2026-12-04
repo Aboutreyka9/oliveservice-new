@@ -471,7 +471,7 @@ class UserController extends BaseController
 
     public function details($details)
     {
-        $this->requirePermission('ADMIN_MANAGE_USERS');
+        $this->requirePermission(['ADMIN_MANAGE_USERS', 'GESTIONNAIRE_MANAGE_PACKS']);
         try {
             $userId = $this->validator->decrypter($details);
             $userProfile = $this->model->getById($userId);
@@ -483,6 +483,7 @@ class UserController extends BaseController
             $primaryRole = !empty($userRoles) ? $userRoles[0] : null;
             $encryptedId = $this->validator->crypter($userId);
             
+            // Libellé de zone
             $zoneLabel = null;
             $zoneCodeVal = $userProfile['zone_code'] ?? $userProfile['zone_user'] ?? null;
             if (!empty($zoneCodeVal)) {
@@ -490,8 +491,157 @@ class UserController extends BaseController
                 $stmtZ->execute([$zoneCodeVal]);
                 $zoneLabel = $stmtZ->fetchColumn();
             }
-            $userProfile['libelle_zone'] = $zoneLabel ?: 'Globale';
+            $userProfile['libelle_zone'] = $zoneLabel ?: 'Zone non définie';
+
+            // Libellé de fonction
+            $fonctionLabel = null;
+            if (!empty($userProfile['fonction_code'])) {
+                $stmtF = $this->model->getCon()->prepare("SELECT libelle_fonction FROM fonctions WHERE code_fonction = ?");
+                $stmtF->execute([$userProfile['fonction_code']]);
+                $fonctionLabel = $stmtF->fetchColumn();
+            }
+            $userProfile['libelle_fonction'] = $fonctionLabel ?: 'Non définie';
+
+            // Détection si rôle Commercial
+            $isCommercial = false;
+            foreach ($userRoles as $ur) {
+                if (($ur['role_code'] ?? '') === 'ROLE_COMMERCIAL') {
+                    $isCommercial = true;
+                    break;
+                }
+            }
+
+            // Récupération du portefeuille de clients liés à cet utilisateur/commercial
+            $userCode = $userProfile['code_user'];
+            $etabCode = Context::etablissement();
+            $hasJoker = Context::hasJoker();
+
+            $sqlClients = "
+                SELECT c.*, z.libelle_zone,
+                       COALESCE(cc_act.statut_client_commercial, 'actif') as statut_affectation,
+                       cc_act.created_at_client_commercials as date_affectation,
+                       (SELECT COUNT(*) FROM souscriptions sub WHERE sub.client_code = c.code_client) as nb_souscriptions,
+                       (SELECT COALESCE(SUM(ccot.montant_cautisation_client), 0) 
+                        FROM cautisation_clients ccot 
+                        WHERE ccot.client_code = c.code_client 
+                          AND (ccot.statut_cautisation_client != 'annule' OR ccot.statut_cautisation_client IS NULL)
+                          AND (ccot.commercial_code = :uc1 OR (ccot.commercial_code IS NULL AND ccot.user_code = :uc2))
+                       ) as total_cotise_commercial,
+                       (SELECT COALESCE(SUM(ccot2.montant_cautisation_client), 0) 
+                        FROM cautisation_clients ccot2 
+                        WHERE ccot2.client_code = c.code_client 
+                          AND (ccot2.statut_cautisation_client != 'annule' OR ccot2.statut_cautisation_client IS NULL)
+                       ) as total_cotise_global
+                FROM clients c
+                LEFT JOIN zones z ON z.code_zone = c.zone_code
+                LEFT JOIN client_commercials cc_act ON cc_act.id_client_commercial = (
+                    SELECT cc_sub.id_client_commercial 
+                    FROM client_commercials cc_sub 
+                    WHERE cc_sub.client_code = c.code_client AND cc_sub.commercial_code = :uc3
+                    ORDER BY (cc_sub.statut_client_commercial = 'actif') DESC, cc_sub.id_client_commercial DESC 
+                    LIMIT 1
+                )
+                WHERE (
+                    cc_act.id_client_commercial IS NOT NULL
+                    OR (c.user_code = :uc4 AND NOT EXISTS (
+                        SELECT 1 FROM client_commercials cc_other 
+                        WHERE cc_other.client_code = c.code_client 
+                          AND cc_other.statut_client_commercial = 'actif' 
+                          AND cc_other.commercial_code != :uc5
+                    ))
+                )
+            ";
+            $paramsClients = [
+                ':uc1' => $userCode,
+                ':uc2' => $userCode,
+                ':uc3' => $userCode,
+                ':uc4' => $userCode,
+                ':uc5' => $userCode,
+            ];
+            if (!$hasJoker && !empty($etabCode)) {
+                $sqlClients .= " AND c.etablissement_code = :etabCode";
+                $paramsClients[':etabCode'] = $etabCode;
+            }
+            $sqlClients .= " GROUP BY c.id_client ORDER BY c.created_at_client DESC";
+
+            $stmtClients = $this->model->getCon()->prepare($sqlClients);
+            $stmtClients->execute($paramsClients);
+            $clients = $stmtClients->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+            foreach ($clients as &$clientItem) {
+                $clientItem['encrypted_id'] = $this->validator->crypter($clientItem['id_client']);
+            }
+            unset($clientItem);
+
+            // Calcul des KPIs
+            $totalClients = count($clients);
+            $clientsActifs = 0;
+            $clientsInactifs = 0;
+            $clientsTransferes = 0;
+            $totalSouscriptions = 0;
+            $totalCotisations = 0;
+
+            foreach ($clients as $cl) {
+                $isActif = (($cl['statut_client'] ?? 'actif') === 'actif');
+                $isAffectationActive = (($cl['statut_affectation'] ?? 'actif') === 'actif');
+
+                if ($isAffectationActive) {
+                    if ($isActif) {
+                        $clientsActifs++;
+                    } else {
+                        $clientsInactifs++;
+                    }
+                } else {
+                    $clientsTransferes++;
+                }
+
+                $totalSouscriptions += (int)($cl['nb_souscriptions'] ?? 0);
+                $totalCotisations += (float)($cl['total_cotise_commercial'] ?? 0);
+            }
+
+            // Cumul direct des cotisations collectées par ce commercial
+            $stmtDirectCot = $this->model->getCon()->prepare("
+                SELECT COALESCE(SUM(montant_cautisation_client), 0) 
+                FROM cautisation_clients 
+                WHERE (commercial_code = ? OR (commercial_code IS NULL AND user_code = ?))
+                  AND (statut_cautisation_client != 'annule' OR statut_cautisation_client IS NULL)
+            ");
+            $stmtDirectCot->execute([$userCode, $userCode]);
+            $directCotSum = (float)$stmtDirectCot->fetchColumn();
+            if ($directCotSum > $totalCotisations) {
+                $totalCotisations = $directCotSum;
+            }
+
+            // Cumul direct des souscriptions initiées
+            $stmtDirectSous = $this->model->getCon()->prepare("
+                SELECT COUNT(*) 
+                FROM souscriptions 
+                WHERE user_code = ? AND (statut_souscription != 'annule' OR statut_souscription IS NULL)
+            ");
+            $stmtDirectSous->execute([$userCode]);
+            $directSousCount = (int)$stmtDirectSous->fetchColumn();
+            if ($directSousCount > $totalSouscriptions) {
+                $totalSouscriptions = $directSousCount;
+            }
+
+            $commissionTaux = (isset($userProfile['commission']) && $userProfile['commission'] !== null && $userProfile['commission'] !== '') 
+                ? (float)$userProfile['commission'] 
+                : 0.0;
+            $commissionEstimee = ($totalCotisations * $commissionTaux) / 100;
+
+            $kpis = [
+                'total_clients' => $totalClients,
+                'clients_actifs' => $clientsActifs,
+                'clients_inactifs' => $clientsInactifs,
+                'clients_transferes' => $clientsTransferes,
+                'total_souscriptions' => $totalSouscriptions,
+                'total_cotisations' => $totalCotisations,
+                'commission_taux' => $commissionTaux,
+                'commission_estimee' => $commissionEstimee
+            ];
+
         } catch (Exception $e) {
+            error_log("UserController::details error: " . $e->getMessage());
             header('Location: ' . RACINE . 'user/list');
             exit();
         }
@@ -500,6 +650,9 @@ class UserController extends BaseController
             'user' => $userProfile,
             'role' => $primaryRole,
             'userRoles' => $userRoles,
+            'isCommercial' => $isCommercial,
+            'clients' => $clients,
+            'kpis' => $kpis,
             'encryptedId' => $encryptedId
         ]);
     }
@@ -531,6 +684,445 @@ class UserController extends BaseController
             'userZoneCode' => $userZoneCode
         ]);
     }
+
+    public function recruterCommercial()
+    {
+        $this->requirePermission(['ADMIN_MANAGE_USERS', 'GESTIONNAIRE_MANAGE_PACKS']);
+        $hasJoker = Context::hasJoker();
+        $userZoneCode = Context::zone();
+        $etabCode = Context::etablissement();
+
+        if ($hasJoker) {
+            $stmtZones = $this->model->getCon()->query("
+                SELECT code_zone, libelle_zone 
+                FROM zones 
+                WHERE statut_zone = 'actif' 
+                ORDER BY libelle_zone ASC
+            ");
+            $zones = $stmtZones ? $stmtZones->fetchAll(PDO::FETCH_ASSOC) : [];
+        } else {
+            $stmtZones = $this->model->getCon()->prepare("
+                SELECT code_zone, libelle_zone 
+                FROM zones 
+                WHERE etablissement_code = ? AND statut_zone = 'actif' 
+                ORDER BY libelle_zone ASC
+            ");
+            $stmtZones->execute([$etabCode]);
+            $zones = $stmtZones->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        }
+
+        $this->loadView('../views/users/recruter_commercial.php', [
+            'zones'        => $zones,
+            'hasJoker'     => $hasJoker,
+            'userZoneCode' => $userZoneCode
+        ]);
+    }
+
+    public function addCommercial()
+    {
+        $this->requirePost(false);
+        $this->requirePermission(['ADMIN_MANAGE_USERS', 'GESTIONNAIRE_MANAGE_PACKS']);
+
+        if (!Validator::validateCsrfToken($_POST['csrf_token'] ?? '')) {
+            $this->error('Token CSRF invalide ou session expirée. Veuillez recharger la page.');
+            return;
+        }
+
+        $nom = trim($_POST['nom'] ?? '');
+        $prenom = trim($_POST['prenom'] ?? '');
+        $telephone = Validator::cleanPhone($_POST['telephone'] ?? '');
+        $email = trim($_POST['email'] ?? '');
+        $sexe = in_array($_POST['sexe'] ?? '', ['M', 'F']) ? $_POST['sexe'] : 'M';
+        $commission = (isset($_POST['commission']) && $_POST['commission'] !== '') ? (float)$_POST['commission'] : 0.0;
+        $statut = ($_POST['statut'] ?? '') === 'inactif' ? 'inactif' : 'actif';
+        $rawPassword = !empty($_POST['password']) ? trim($_POST['password']) : ('COM' . rand(100000, 999999));
+
+        if (empty($nom)) {
+            $this->error('Le nom du commercial est obligatoire !');
+            return;
+        }
+        if (empty($prenom)) {
+            $this->error('Le prénom du commercial est obligatoire !');
+            return;
+        }
+        if (empty($email)) {
+            $this->error('L\'adresse email est obligatoire pour l\'activation du compte !');
+            return;
+        }
+
+        if (!empty($email)) {
+            $stmtCheckEmail = $this->model->getCon()->prepare("SELECT id_user FROM users WHERE email_user = ?");
+            $stmtCheckEmail->execute([$email]);
+            if ($stmtCheckEmail->fetch()) {
+                $this->error('Cette adresse email est déjà attribuée à un autre compte !');
+                return;
+            }
+        }
+
+        if (!empty($telephone)) {
+            $stmtCheckTel = $this->model->getCon()->prepare("SELECT id_user FROM users WHERE telephone_user = ?");
+            $stmtCheckTel->execute([$telephone]);
+            if ($stmtCheckTel->fetch()) {
+                $this->error('Ce numéro de téléphone est déjà attribué à un autre compte !');
+                return;
+            }
+        }
+
+        $etabCode = Context::etablissement();
+        if (empty($etabCode)) {
+            $this->error("Erreur d'insertion : Aucun établissement actif sélectionné dans la session.");
+            return;
+        }
+
+        // Récupération des zones sélectionnées (multi-sélection supportée)
+        $zonesInput = $_POST['zone_codes'] ?? ($_POST['zone_code'] ?? []);
+        if (!is_array($zonesInput)) {
+            $zonesInput = !empty($zonesInput) ? [$zonesInput] : [];
+        }
+        $zonesInput = array_values(array_unique(array_filter(array_map('trim', $zonesInput))));
+
+        $hasJoker = Context::hasJoker();
+        $userZone = Context::zone();
+
+        if (empty($zonesInput)) {
+            if (!$hasJoker && !empty($userZone)) {
+                $zonesInput = [$userZone];
+            } else {
+                $this->error('Veuillez affecter au moins une zone commerciale au commercial.');
+                return;
+            }
+        }
+
+        // Trouver dynamiquement la fonction commerciale si elle existe
+        $fonctionCode = null;
+        try {
+            $stmtF = $this->model->getCon()->prepare("
+                SELECT code_fonction FROM fonctions 
+                WHERE (libelle_fonction LIKE '%comercial%' OR libelle_fonction LIKE '%commercial%') 
+                AND (etablissement_code = ? OR etablissement_code IS NULL)
+                ORDER BY id_fonction ASC LIMIT 1
+            ");
+            $stmtF->execute([$etabCode]);
+            $fonctionCode = $stmtF->fetchColumn() ?: null;
+        } catch (Exception $e) {}
+
+        $code_user = $this->validator->generateCode('users', 'code_user', 'USR-', 8);
+        $maxId = (int)($this->model->getCon()->query("SELECT MAX(id_user) FROM users")->fetchColumn() ?: 0);
+        $id_user = $maxId + 1;
+        $matricule = 'COM-' . str_pad((string)$id_user, 3, '0', STR_PAD_LEFT);
+        $password = password_hash($rawPassword, PASSWORD_DEFAULT);
+        $activationToken = bin2hex(random_bytes(32));
+        $primaryZone = $zonesInput[0] ?? $userZone;
+
+        $userData = [
+            'id_user'            => $id_user,
+            'code_user'          => $code_user,
+            'matricule_user'     => $matricule,
+            'nom_user'           => $nom,
+            'prenom_user'        => $prenom,
+            'telephone_user'     => $telephone ?: null,
+            'email_user'         => $email,
+            'sexe_user'          => $sexe,
+            'password_user'      => $password,
+            'token_user'         => $activationToken,
+            'fonction_code'      => $fonctionCode,
+            'commission'         => $commission,
+            'zone_code'          => $primaryZone,
+            'etablissement_code' => $etabCode,
+            'statut_user'        => $statut,
+            'created_at_user'    => date('Y-m-d H:i:s')
+        ];
+
+        if ($this->model->create($userData)) {
+            // Attribution automatique du rôle ROLE_COMMERCIAL
+            $rolesData = [
+                'ROLE_COMMERCIAL' => [
+                    'create' => 1,
+                    'edit'   => 1,
+                    'show'   => 1,
+                    'delete' => 0
+                ]
+            ];
+            $this->model->syncUserRoles($code_user, $rolesData, [], $primaryZone);
+
+            // Insertion dans zone_commercials pour chaque secteur géographique
+            $currentUserCode = Context::user() ?: 'SYSTEM';
+            $stmtZC = $this->model->getCon()->prepare("
+                INSERT INTO zone_commercials 
+                (commercial_code, zone_code, user_code, statut_zone_commercial, created_at_zone_commercial, etablissement_code)
+                VALUES (?, ?, ?, 'actif', NOW(), ?)
+            ");
+            foreach ($zonesInput as $zCode) {
+                if (!empty($zCode)) {
+                    $stmtZC->execute([$code_user, $zCode, $currentUserCode, $etabCode]);
+                }
+            }
+
+            // Envoi de l'email d'accueil et d'accès
+            $emailSent = false;
+            $emailError = null;
+            if (!empty($email) && filter_var($email, FILTER_VALIDATE_EMAIL)) {
+                $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+                $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+                $baseUrl = (strpos(RACINE, 'http://') === 0 || strpos(RACINE, 'https://') === 0) 
+                    ? rtrim(RACINE, '/') . '/' 
+                    : ($protocol . '://' . $host . '/' . ltrim(RACINE, '/'));
+                $loginUrl = $baseUrl . 'user/connexion';
+
+                try {
+                    $mailRes = MailerService::sendTemplate(
+                        $email,
+                        "Olive Service - Recrutement Commercial & Identifiants d'Accès",
+                        "welcome_credentials",
+                        [
+                            'userNom'      => trim($nom . ' ' . $prenom),
+                            'userFonction' => 'Agent Commercial Terrain',
+                            'userZone'     => count($zonesInput) . ' zone(s) assignée(s)',
+                            'userEmail'    => $email,
+                            'userPassword' => $rawPassword,
+                            'loginUrl'     => $loginUrl
+                        ]
+                    );
+                    $emailSent = !empty($mailRes['status']);
+                    if (!$emailSent) {
+                        $emailError = $mailRes['message'] ?? "Erreur d'envoi du courriel";
+                    }
+                } catch (Exception $e) {
+                    $emailError = $e->getMessage();
+                }
+            }
+
+            $successMsg = "Commercial <strong>" . htmlspecialchars($nom . ' ' . $prenom) . "</strong> recruté avec succès !";
+            if ($emailSent) {
+                $successMsg .= " Ses identifiants ont été envoyés à <strong>" . htmlspecialchars($email) . "</strong>.";
+            }
+
+            $this->success($successMsg, [
+                'code_user'      => $code_user,
+                'matricule'      => $matricule,
+                'nom'            => trim($nom . ' ' . $prenom),
+                'password'       => $rawPassword,
+                'email_sent'     => $emailSent,
+                'email_error'    => $emailError,
+                'redirect'       => RACINE . 'user/gestionnaireList'
+            ]);
+        } else {
+            $this->error('Erreur technique lors de la création du compte commercial.');
+        }
+    }
+
+    public function modifierCommercial($param)
+    {
+        $this->requirePermission(['ADMIN_MANAGE_USERS', 'GESTIONNAIRE_MANAGE_PACKS']);
+        $hasJoker = Context::hasJoker();
+        $userZoneCode = Context::zone();
+        $etabCode = Context::etablissement();
+
+        try {
+            $decryptedId = $this->validator->decrypter($param);
+            $userProfile = $this->model->getById($decryptedId);
+
+            if (!$userProfile) {
+                header('Location: ' . RACINE . 'user/gestionnaireList');
+                exit();
+            }
+
+            // Récupérer les zones assignées dans zone_commercials
+            $stmtAssigned = $this->model->getCon()->prepare("
+                SELECT zone_code 
+                FROM zone_commercials 
+                WHERE commercial_code = ? AND statut_zone_commercial = 'actif'
+            ");
+            $stmtAssigned->execute([$userProfile['code_user']]);
+            $assignedZoneCodes = $stmtAssigned->fetchAll(PDO::FETCH_COLUMN) ?: [];
+
+            // Repli vers zone_code si aucune entrée active dans zone_commercials
+            if (empty($assignedZoneCodes) && !empty($userProfile['zone_code'])) {
+                $assignedZoneCodes = [$userProfile['zone_code']];
+            }
+
+            // Récupérer toutes les zones disponibles selon contexte
+            if ($hasJoker) {
+                $stmtZones = $this->model->getCon()->query("
+                    SELECT code_zone, libelle_zone 
+                    FROM zones 
+                    WHERE statut_zone = 'actif' 
+                    ORDER BY libelle_zone ASC
+                ");
+                $zones = $stmtZones ? $stmtZones->fetchAll(PDO::FETCH_ASSOC) : [];
+            } else {
+                $stmtZones = $this->model->getCon()->prepare("
+                    SELECT code_zone, libelle_zone 
+                    FROM zones 
+                    WHERE etablissement_code = ? AND statut_zone = 'actif' 
+                    ORDER BY libelle_zone ASC
+                ");
+                $stmtZones->execute([$etabCode]);
+                $zones = $stmtZones->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            }
+
+            $encryptedId = $this->validator->crypter($decryptedId);
+
+            $this->loadView('../views/users/modifier_commercial.php', [
+                'user'              => $userProfile,
+                'encryptedId'       => $encryptedId,
+                'assignedZoneCodes' => $assignedZoneCodes,
+                'zones'             => $zones,
+                'hasJoker'          => $hasJoker,
+                'userZoneCode'      => $userZoneCode
+            ]);
+        } catch (Exception $e) {
+            header('Location: ' . RACINE . 'user/gestionnaireList');
+            exit();
+        }
+    }
+
+    public function editCommercial()
+    {
+        $this->requirePost(false);
+        $this->requirePermission(['ADMIN_MANAGE_USERS', 'GESTIONNAIRE_MANAGE_PACKS']);
+
+        if (!Validator::validateCsrfToken($_POST['csrf_token'] ?? '')) {
+            $this->error('Token CSRF invalide ou session expirée. Veuillez recharger la page.');
+            return;
+        }
+
+        $id = (int)$this->post('id_user');
+        if (!$id) {
+            $this->error('Identifiant utilisateur invalide.');
+            return;
+        }
+
+        $user = $this->model->getById($id);
+        if (!$user) {
+            $this->error('Commercial introuvable.');
+            return;
+        }
+
+        $nom = trim($_POST['nom'] ?? '');
+        $prenom = trim($_POST['prenom'] ?? '');
+        $telephone = Validator::cleanPhone($_POST['telephone'] ?? '');
+        $email = trim($_POST['email'] ?? '');
+        $sexe = in_array($_POST['sexe'] ?? '', ['M', 'F']) ? $_POST['sexe'] : 'M';
+        $commission = (isset($_POST['commission']) && $_POST['commission'] !== '') ? (float)$_POST['commission'] : 0.0;
+        $statut = in_array($_POST['statut'] ?? '', ['actif', 'inactif']) ? $_POST['statut'] : 'actif';
+
+        if (empty($nom)) {
+            $this->error('Le nom du commercial est obligatoire !');
+            return;
+        }
+        if (empty($prenom)) {
+            $this->error('Le prénom du commercial est obligatoire !');
+            return;
+        }
+        if (empty($email)) {
+            $this->error('L\'adresse email est obligatoire !');
+            return;
+        }
+
+        // Vérification unicité email
+        $stmtCheckEmail = $this->model->getCon()->prepare("SELECT id_user FROM users WHERE email_user = ? AND id_user != ?");
+        $stmtCheckEmail->execute([$email, $id]);
+        if ($stmtCheckEmail->fetch()) {
+            $this->error('Cette adresse email est déjà attribuée à un autre compte !');
+            return;
+        }
+
+        // Vérification unicité téléphone
+        if (!empty($telephone)) {
+            $stmtCheckTel = $this->model->getCon()->prepare("SELECT id_user FROM users WHERE telephone_user = ? AND id_user != ?");
+            $stmtCheckTel->execute([$telephone, $id]);
+            if ($stmtCheckTel->fetch()) {
+                $this->error('Ce numéro de téléphone est déjà attribué à un autre compte !');
+                return;
+            }
+        }
+
+        // Zones sélectionnées
+        $zonesInput = $_POST['zone_codes'] ?? ($_POST['zone_code'] ?? []);
+        if (!is_array($zonesInput)) {
+            $zonesInput = !empty($zonesInput) ? [$zonesInput] : [];
+        }
+        $zonesInput = array_values(array_unique(array_filter(array_map('trim', $zonesInput))));
+
+        if (empty($zonesInput)) {
+            $this->error('Veuillez affecter au moins une zone commerciale à cet agent.');
+            return;
+        }
+
+        $primaryZone = $zonesInput[0] ?? $user['zone_code'];
+
+        $updateData = [
+            'nom_user'        => $nom,
+            'prenom_user'     => $prenom,
+            'telephone_user'  => $telephone ?: null,
+            'email_user'      => $email,
+            'sexe_user'       => $sexe,
+            'commission'      => $commission,
+            'statut_user'     => $statut,
+            'zone_code'       => $primaryZone,
+            'updated_at_user' => date('Y-m-d H:i:s')
+        ];
+
+        if ($this->model->update($updateData, $id)) {
+            // Synchronisation de zone_commercials
+            $currentUserCode = Context::user() ?: 'SYSTEM';
+            $etabCode = Context::etablissement() ?: ($user['etablissement_code'] ?? '5454544456');
+
+            // Récupérer l'état actuel des affectations pour ce commercial
+            $stmtExisting = $this->model->getCon()->prepare("
+                SELECT zone_code, statut_zone_commercial 
+                FROM zone_commercials 
+                WHERE commercial_code = ?
+            ");
+            $stmtExisting->execute([$user['code_user']]);
+            $existingRows = $stmtExisting->fetchAll(PDO::FETCH_ASSOC) ?: [];
+            $existingMap = [];
+            foreach ($existingRows as $row) {
+                $existingMap[$row['zone_code']] = $row['statut_zone_commercial'];
+            }
+
+            $stmtInsert = $this->model->getCon()->prepare("
+                INSERT INTO zone_commercials 
+                (commercial_code, zone_code, user_code, statut_zone_commercial, created_at_zone_commercial, etablissement_code)
+                VALUES (?, ?, ?, 'actif', NOW(), ?)
+            ");
+            $stmtActivate = $this->model->getCon()->prepare("
+                UPDATE zone_commercials 
+                SET statut_zone_commercial = 'actif', updated_at_zone_commercial = NOW() 
+                WHERE commercial_code = ? AND zone_code = ?
+            ");
+            $stmtDeactivate = $this->model->getCon()->prepare("
+                UPDATE zone_commercials 
+                SET statut_zone_commercial = 'inactif', updated_at_zone_commercial = NOW() 
+                WHERE commercial_code = ? AND zone_code = ?
+            ");
+
+            // Activer ou Insérer les zones cochées
+            foreach ($zonesInput as $zCode) {
+                if (!isset($existingMap[$zCode])) {
+                    $stmtInsert->execute([$user['code_user'], $zCode, $currentUserCode, $etabCode]);
+                } elseif ($existingMap[$zCode] !== 'actif') {
+                    $stmtActivate->execute([$user['code_user'], $zCode]);
+                }
+            }
+
+            // Désactiver les zones décochées
+            foreach ($existingMap as $zCode => $currentStatut) {
+                if (!in_array($zCode, $zonesInput) && $currentStatut === 'actif') {
+                    $stmtDeactivate->execute([$user['code_user'], $zCode]);
+                }
+            }
+
+            $this->success("Profil du commercial <strong>" . htmlspecialchars($nom . ' ' . $prenom) . "</strong> mis à jour avec succès !", [
+                'redirect' => RACINE . 'user/gestionnaireList'
+            ]);
+        } else {
+            $this->error('Erreur technique lors de la mise à jour du profil commercial.');
+        }
+    }
+
+
 
     public function edition($details)
     {
@@ -1309,22 +1901,27 @@ class UserController extends BaseController
             $params[':curr_user_code'] = $currentUserCode;
         }
 
-        // 2. Inclure strictement les commerciaux & agents terrain (ROLE_COMMERCIAL)
-        $conds[] = "u.code_user IN (
-            SELECT DISTINCT ur.user_code 
-            FROM user_roles ur 
-            WHERE ur.role_code = 'ROLE_COMMERCIAL'
+        // 2. Inclure les commerciaux via zone_commercials (ou rôle commercial)
+        $conds[] = "(
+            u.code_user IN (SELECT DISTINCT zc.commercial_code FROM zone_commercials zc WHERE zc.statut_zone_commercial = 'actif')
+            OR u.code_user IN (SELECT DISTINCT ur.user_code FROM user_roles ur WHERE ur.role_code = 'ROLE_COMMERCIAL')
         )";
 
-        // 3. Filtrage zone
+        // 3. Filtrage par zone
         $requestedZone = trim($_POST['zone_code'] ?? ($_GET['zone_code'] ?? ''));
 
         if (!$hasJoker) {
-            $conds[] = "u.zone_code = :forced_zone";
+            $conds[] = "(
+                u.code_user IN (SELECT zc2.commercial_code FROM zone_commercials zc2 WHERE zc2.zone_code = :forced_zone AND zc2.statut_zone_commercial = 'actif')
+                OR u.zone_code = :forced_zone
+            )";
             $params[':forced_zone'] = $userZone;
         } else {
             if (!empty($requestedZone) && $requestedZone !== 'ALL') {
-                $conds[] = "u.zone_code = :selected_zone";
+                $conds[] = "(
+                    u.code_user IN (SELECT zc2.commercial_code FROM zone_commercials zc2 WHERE zc2.zone_code = :selected_zone AND zc2.statut_zone_commercial = 'actif')
+                    OR u.zone_code = :selected_zone
+                )";
                 $params[':selected_zone'] = $requestedZone;
             }
         }
@@ -1332,7 +1929,18 @@ class UserController extends BaseController
         $whereClause = !empty($conds) ? ("WHERE " . implode(" AND ", $conds)) : "";
 
         $sql = "SELECT u.id_user, u.code_user, u.nom_user, u.prenom_user, u.email_user, u.telephone_user, u.statut_user, u.fonction_code, u.token_user, u.zone_code,
-                       z.libelle_zone,
+                       (
+                           SELECT GROUP_CONCAT(DISTINCT z.libelle_zone ORDER BY z.libelle_zone SEPARATOR ', ')
+                           FROM zone_commercials zc
+                           JOIN zones z ON z.code_zone = zc.zone_code
+                           WHERE zc.commercial_code = u.code_user AND zc.statut_zone_commercial = 'actif'
+                       ) as zones_affectees,
+                       (
+                           SELECT GROUP_CONCAT(DISTINCT zc.zone_code ORDER BY zc.zone_code SEPARATOR ',')
+                           FROM zone_commercials zc
+                           WHERE zc.commercial_code = u.code_user AND zc.statut_zone_commercial = 'actif'
+                       ) as zones_codes_affectees,
+                       z_fallback.libelle_zone as zone_defaut,
                        GROUP_CONCAT(DISTINCT r.libelle_role ORDER BY r.id SEPARATOR '||') as roles_libelles,
                        GROUP_CONCAT(DISTINCT r.code_role ORDER BY r.id SEPARATOR ',') as roles_codes,
                        f.libelle_fonction,
@@ -1342,9 +1950,9 @@ class UserController extends BaseController
                 LEFT JOIN user_roles ur ON ur.user_code = u.code_user
                 LEFT JOIN roles r ON r.code_role = ur.role_code
                 LEFT JOIN fonctions f ON f.code_fonction = u.fonction_code
-                LEFT JOIN zones z ON z.code_zone = u.zone_code
+                LEFT JOIN zones z_fallback ON z_fallback.code_zone = u.zone_code
                 {$whereClause}
-                GROUP BY u.id_user, u.code_user, u.nom_user, u.prenom_user, u.email_user, u.telephone_user, u.statut_user, u.fonction_code, u.token_user, u.zone_code, z.libelle_zone, f.libelle_fonction
+                GROUP BY u.id_user, u.code_user, u.nom_user, u.prenom_user, u.email_user, u.telephone_user, u.statut_user, u.fonction_code, u.token_user, u.zone_code, z_fallback.libelle_zone, f.libelle_fonction
                 ORDER BY u.id_user DESC";
         $stmt = $this->model->getCon()->prepare($sql);
         $stmt->execute($params);
@@ -1361,6 +1969,9 @@ class UserController extends BaseController
                 ? rtrim(RACINE, '/') . '/' 
                 : ($protocol . '://' . $host . '/' . ltrim(RACINE, '/'));
 
+            $zoneLibelle = !empty($u['zones_affectees']) ? $u['zones_affectees'] : (!empty($u['zone_defaut']) ? $u['zone_defaut'] : 'Non assignée');
+            $zonesCodes = !empty($u['zones_codes_affectees']) ? explode(',', $u['zones_codes_affectees']) : (!empty($u['zone_code']) ? [$u['zone_code']] : []);
+
             $data[] = [
                 'code' => $u['code_user'],
                 'nom' => $u['nom_user'],
@@ -1369,7 +1980,8 @@ class UserController extends BaseController
                 'telephone' => $u['telephone_user'] ?? '',
                 'statut' => $u['statut_user'] ?? 'actif',
                 'fonction' => $u['libelle_fonction'] ?? 'Commercial',
-                'zone' => $u['libelle_zone'] ?? 'Non assignée',
+                'zone' => $zoneLibelle,
+                'zones_codes' => $zonesCodes,
                 'roles' => $roleNames,
                 'roles_codes' => $roleCodes,
                 'total_clients' => (int)($u['total_clients'] ?? 0),

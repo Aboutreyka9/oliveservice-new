@@ -28,6 +28,10 @@ $route->addRoute('/user/tresorerieList', ['UserController', 'tresorerieList']);
 $route->addRoute('/user/apiTresorerieList', ['UserController', 'apiTresorerieList']);
 $route->addRoute('/user/gestionnaireList', ['UserController', 'gestionnaireList']);
 $route->addRoute('/user/apiGestionnaireList', ['UserController', 'apiGestionnaireList']);
+$route->addRoute('/user/recruterCommercial', ['UserController', 'recruterCommercial']);
+$route->addRoute('/user/addCommercial', ['UserController', 'addCommercial']);
+$route->addRoute('/user/modifierCommercial/{param}', ['UserController', 'modifierCommercial']);
+$route->addRoute('/user/editCommercial', ['UserController', 'editCommercial']);
 
 // -------------------------------------------------------------
 // Module: Etablissements & Fonctions
@@ -59,6 +63,7 @@ $route->addRoute('/annee/apiList', ['AnneeController', 'apiList']);
 $route->addRoute('/annee/add', ['AnneeController', 'add']);
 $route->addRoute('/annee/edit', ['AnneeController', 'edit']);
 $route->addRoute('/annee/changer', ['AnneeController', 'changer']);
+$route->addRoute('/annee/switchSession', ['AnneeController', 'switchSession']);
 $route->addRoute('/annee/details/{param}', ['AnneeController', 'details']);
 $route->addRoute('/annee/edition/{param}', ['AnneeController', 'edition']);
 $route->addRoute('/annee/formulaire', ['AnneeController', 'formulaire']);
@@ -131,6 +136,9 @@ $route->addRoute('/client/changer', ['ClientController', 'changer']);
 $route->addRoute('/client/details/{param}', ['ClientController', 'details']);
 $route->addRoute('/client/edition/{param}', ['ClientController', 'edition']);
 $route->addRoute('/client/formulaire', ['ClientController', 'formulaire']);
+$route->addRoute('/client/transferCommercial', ['ClientController', 'transferCommercial']);
+$route->addRoute('/client/bulkTransferCommercial', ['ClientController', 'bulkTransferCommercial']);
+$route->addRoute('/client/historyCommercial/{param}', ['ClientController', 'historyCommercial']);
 
 $route->addRoute('/zone_commercial/list', ['ZoneCommercialController', 'list']);
 $route->addRoute('/zone_commercial/apiList', ['ZoneCommercialController', 'apiList']);
@@ -158,6 +166,11 @@ $route->addRoute('/souscription/wizardSubmit', ['SouscriptionController', 'wizar
 $route->addRoute('/souscription/ressouscription', ['SouscriptionController', 'ressouscription']);
 $route->addRoute('/souscription/apiClientsSearch', ['SouscriptionController', 'apiClientsSearch']);
 $route->addRoute('/souscription/processRessouscription', ['SouscriptionController', 'processRessouscription']);
+$route->addRoute('/souscription/annuler', ['SouscriptionController', 'annuler']);
+$route->addRoute('/souscription/annulees', ['SouscriptionController', 'annulees']);
+$route->addRoute('/souscription/reconduire', ['SouscriptionController', 'reconduire']);
+$route->addRoute('/souscription/reconductions', ['SouscriptionController', 'reconductions']);
+$route->addRoute('/souscription/apiReconductions', ['SouscriptionController', 'apiReconductions']);
 
 $route->addRoute('/cotisation/list', ['CotisationController', 'list']);
 $route->addRoute('/cotisation/apiList', ['CotisationController', 'apiList']);
@@ -276,8 +289,8 @@ $route->addRoute('/notification/formulaire', ['NotificationController', 'formula
 // -------------------------------------------------------------
 $url = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH) ?: '/';
 
-// Nettoyage flexible des préfixes éventuels (geicg, oliveservice, public)
-$prefixes = ['/geicg/public', '/geicg', '/oliveservice/public', '/oliveservice', '/public'];
+// Nettoyage flexible des préfixes éventuels (oliveservice, public)
+$prefixes = ['/oliveservice/public', '/oliveservice', '/public'];
 foreach ($prefixes as $prefix) {
     if (strpos($url, $prefix) === 0) {
         $url = substr($url, strlen($prefix));

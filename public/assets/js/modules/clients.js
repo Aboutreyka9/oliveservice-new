@@ -1,6 +1,6 @@
 /**
  * Module Client - Administration Olive Service
- * Gestion DataTables, Statistiques KPI temps réel, Filtres rapides & Statuts
+ * Gestion DataTables, Statistiques KPI temps réel, Filtres rapides, Statuts & Réaffectation Commerciale
  */
 
 $(function () {
@@ -19,6 +19,96 @@ $(function () {
 
   // État du filtre rapide actif
   let currentFilter = 'all';
+
+  // Ensemble des clients sélectionnés pour action groupée (Map: code_client -> nom_complet)
+  const selectedClients = new Map();
+
+  function updateBulkToolbar() {
+    const count = selectedClients.size;
+    const $toolbar = $('#bulk-actions-toolbar');
+    if (count > 0) {
+      $('#bulk-badge-count').text(count);
+      $('#bulk-selected-count').text(count + ' client' + (count > 1 ? 's' : '') + ' sélectionné' + (count > 1 ? 's' : ''));
+      $('#bulk-modal-count-text').text(count + ' client' + (count > 1 ? 's' : ''));
+      $toolbar.css('display', 'flex');
+
+      // Mettre à jour l'aperçu visuel des clients dans le modal
+      const $preview = $('#bulk-selected-preview');
+      $preview.empty();
+      let shown = 0;
+      selectedClients.forEach((info, code) => {
+        const nom = (typeof info === 'object' && info !== null) ? (info.nom || code) : (info || code);
+        const commNom = (typeof info === 'object' && info !== null && info.commercialNom) ? info.commercialNom : '';
+        const titleAttr = commNom ? `title="Commercial actuel : ${commNom}"` : '';
+        if (shown < 25) {
+          $preview.append(`
+            <span ${titleAttr} style="background: #EFF6FF; color: #1D4ED8; border: 1px solid #BFDBFE; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
+              <i data-lucide="user" style="width: 10px; height: 10px;"></i> ${nom} <span style="font-size: 10px; color: #64748B; font-family: monospace;">(${code})</span>
+            </span>
+          `);
+        }
+        shown++;
+      });
+      if (shown > 25) {
+        $preview.append(`
+          <span style="background: #F1F5F9; color: #475569; font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px;">
+            + ${shown - 25} autre(s)...
+          </span>
+        `);
+      }
+      if (window.lucide) lucide.createIcons();
+    } else {
+      $toolbar.hide();
+      $('#check-all-clients').prop('checked', false);
+      $('#bulk-selected-preview').empty();
+    }
+  }
+
+  // Actualise dynamiquement les options du select commercial récepteur selon les clients sélectionnés
+  function refreshBulkCommercialSelect() {
+    const $select = $('#select-bulk-commercial');
+    const totalSelected = selectedClients.size;
+    if (totalSelected === 0) return;
+
+    // Compter le nombre de clients affectés à chaque commercial
+    const counts = {};
+    selectedClients.forEach((info) => {
+      const cCode = (typeof info === 'object' && info !== null) ? (info.commercial || '') : '';
+      if (cCode) {
+        counts[cCode] = (counts[cCode] || 0) + 1;
+      }
+    });
+
+    $select.find('option').each(function () {
+      const val = $(this).val();
+      if (!val) return; // Ne pas modifier l'option vide
+
+      let origText = $(this).attr('data-original-text');
+      if (!origText) {
+        origText = $(this).text().replace(/\s*\((Actuel|Actuel pour [^)]+)\)$/, '').trim();
+        $(this).attr('data-original-text', origText);
+      }
+
+      const count = counts[val] || 0;
+
+      if (count === totalSelected) {
+        // Tous les clients sélectionnés appartiennent déjà à ce commercial -> Désactivation
+        $(this).prop('disabled', true);
+        $(this).text(origText + ' (Actuel)');
+        if ($select.val() === val) {
+          $select.val('');
+        }
+      } else if (count > 0) {
+        // Une partie seulement des clients sélectionnés appartient à ce commercial
+        $(this).prop('disabled', false);
+        $(this).text(origText + ' (Actuel pour ' + count + '/' + totalSelected + ')');
+      } else {
+        // Aucun des clients sélectionnés n'appartient à ce commercial
+        $(this).prop('disabled', false);
+        $(this).text(origText);
+      }
+    });
+  }
 
   // Filtre personnalisé pour DataTables
   $.fn.dataTable.ext.search.push(function (settings, data, dataIndex, rowData) {
@@ -45,12 +135,23 @@ $(function () {
       processing: true,
       autoWidth: false,
       columns: [
-        // 0. N° Index
+        // 0. Checkbox Sélection
         {
           data: null,
           width: '45px',
-          className: 'text-muted fw-bold text-center',
-          render: (d, type, row, meta) => meta.row + 1
+          orderable: false,
+          className: 'text-center',
+          render: (d, type, row) => {
+            const code = row.code_client || '';
+            const isChecked = selectedClients.has(code) ? 'checked' : '';
+            const commCode = row.active_commercial_code || '';
+            const commNom = row.nom_commercial || '';
+            return `
+              <div style="display: flex; align-items: center; justify-content: center;">
+                <input type="checkbox" class="client-bulk-cb" value="${code}" data-nom="${row.nom_complet || code}" data-commercial="${commCode}" data-commercial-nom="${commNom}" ${isChecked} style="cursor: pointer; width: 16px; height: 16px; accent-color: #1E3A5F;">
+              </div>
+            `;
+          }
         },
         // 1. Code Client
         {
@@ -120,7 +221,28 @@ $(function () {
             return (zone || lieu) ? `${zone}${lieu}` : '<span style="color: #94A3B8;">-</span>';
           }
         },
-        // 6. Souscription (nombre de souscriptions du client)
+        // 6. Commercial Référent Actif
+        {
+          data: 'nom_commercial',
+          render: (d, type, row) => {
+            const nom = d || 'Non assigné';
+            const isAssigned = (nom !== 'Non assigné' && nom !== '-');
+            const bg = isAssigned ? '#F0FDF4' : '#F8FAFC';
+            const color = isAssigned ? '#166534' : '#94A3B8';
+            const border = isAssigned ? '#BBF7D0' : '#E2E8F0';
+            const tel = row.telephone_commercial ? `<span style="font-size: 11px; color: #64748B; display: block; margin-top: 2px;"><i data-lucide="phone" style="width: 10px; height: 10px; display: inline-block;"></i> ${row.telephone_commercial}</span>` : '';
+            return `
+              <div>
+                <span class="badge" style="background: ${bg}; color: ${color}; border: 1px solid ${border}; font-weight: 700; font-size: 11.5px; padding: 3px 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 4px;">
+                  <i data-lucide="user-check" style="width: 12px; height: 12px;"></i>
+                  <span>${nom}</span>
+                </span>
+                ${tel}
+              </div>
+            `;
+          }
+        },
+        // 7. Souscription (nombre de souscriptions du client)
         {
           data: 'nb_souscriptions',
           className: 'text-center',
@@ -141,7 +263,7 @@ $(function () {
             `;
           }
         },
-        // 7. Statut (Toggle interactif si gestionnaire/admin)
+        // 8. Statut (Toggle interactif si gestionnaire/admin)
         {
           data: 'statut_client',
           width: '110px',
@@ -169,7 +291,7 @@ $(function () {
             return `<span class="badge ${isActif ? 'bg-success' : 'bg-secondary'}" style="font-size: 11.5px; padding: 4px 8px;">${isActif ? 'Actif' : 'Inactif'}</span>`;
           }
         },
-        // 8. Actions Directes
+        // 9. Actions Directes
         {
           data: null,
           width: '130px',
@@ -206,6 +328,11 @@ $(function () {
       pageLength: 25,
       order: [],
       drawCallback: () => {
+        // Restaurer l'état des cases à cocher après pagination / redraw
+        $('.client-bulk-cb').each(function () {
+          const code = $(this).val();
+          $(this).prop('checked', selectedClients.has(code));
+        });
         if (window.lucide) lucide.createIcons();
       }
     });
@@ -221,6 +348,11 @@ $(function () {
       $('#kpi-clients-actifs').text(formatNum(stats.clients_actifs));
       $('#kpi-taux-actifs').text((stats.taux_actifs || 0) + '%');
       $('#kpi-clients-souscripteurs').text(formatNum(stats.clients_souscripteurs));
+      $('#kpi-total-souscriptions').text(formatNum(stats.total_souscriptions));
+      $('#kpi-sous-valide').text(formatNum(stats.souscriptions_valide));
+      $('#kpi-sous-solde').text(formatNum(stats.souscriptions_solde));
+      $('#kpi-sous-reconduite').text(formatNum(stats.souscriptions_reconduite));
+      $('#kpi-sous-annule').text(formatNum(stats.souscriptions_annule));
       $('#kpi-taux-engagement').text((stats.taux_engagement || 0) + '%');
       $('#kpi-total-cotise').html(formatFCFA(stats.total_cotise));
 
@@ -249,6 +381,19 @@ $(function () {
       table.draw();
     });
 
+    // Clic sur la carte KPI Souscriptions pour filtrer la table sur les souscripteurs
+    $(document).on('click', '#kpi-card-souscriptions', function (e) {
+      if ($(e.target).closest('a').length) return; // Autoriser le clic sur le lien externe vers /souscription/list
+      $('.btn-cli-filter[data-filter="souscripteur"]').trigger('click');
+      const $tbl = $('#table-clients');
+      if ($tbl.length) {
+        const off = $tbl.offset().top - 120;
+        if ($(window).scrollTop() < off - 200 || $(window).scrollTop() > off + 400) {
+          $('html, body').animate({ scrollTop: off }, 350);
+        }
+      }
+    });
+
     // Bouton d'actualisation manuelle
     $('#btn-reload-clients').on('click', function () {
       const $btn = $(this);
@@ -259,6 +404,172 @@ $(function () {
         setTimeout(() => $icon.css({ 'transform': 'none' }), 600);
         notifyToast('Répertoire des clients actualisé avec succès', 'info');
       }, false);
+    });
+
+    // GESTION DE LA SÉLECTION MULTIPLE (BULK)
+    $(document).on('change', '.client-bulk-cb', function () {
+      const code = $(this).val();
+      const nom = $(this).data('nom') || code;
+      const commercial = $(this).data('commercial') || '';
+      const commercialNom = $(this).data('commercial-nom') || '';
+      if ($(this).is(':checked')) {
+        selectedClients.set(code, { nom: nom, commercial: commercial, commercialNom: commercialNom });
+      } else {
+        selectedClients.delete(code);
+      }
+      updateBulkToolbar();
+    });
+
+    $('#check-all-clients').on('change', function () {
+      const isChecked = $(this).is(':checked');
+      $('.client-bulk-cb').each(function () {
+        const code = $(this).val();
+        const nom = $(this).data('nom') || code;
+        const commercial = $(this).data('commercial') || '';
+        const commercialNom = $(this).data('commercial-nom') || '';
+        $(this).prop('checked', isChecked);
+        if (isChecked) {
+          selectedClients.set(code, { nom: nom, commercial: commercial, commercialNom: commercialNom });
+        } else {
+          selectedClients.delete(code);
+        }
+      });
+      updateBulkToolbar();
+    });
+
+    $('#btn-uncheck-all').on('click', function () {
+      selectedClients.clear();
+      $('.client-bulk-cb').prop('checked', false);
+      $('#check-all-clients').prop('checked', false);
+      updateBulkToolbar();
+    });
+
+    // OUVERTURE & FERMETURE DE LA MODALE DE RÉAFFECTATION EN MASSE
+    $('#btn-open-bulk-transfer').on('click', function (e) {
+      e.preventDefault();
+      if (selectedClients.size === 0) {
+        if (window.Swal) {
+          Swal.fire('Aucun client sélectionné', 'Veuillez cocher au moins un client à réaffecter.', 'warning');
+        } else {
+          alert('Veuillez cocher au moins un client.');
+        }
+        return;
+      }
+      // Actualiser l'état désactivé / libellé des commerciaux selon les clients sélectionnés
+      refreshBulkCommercialSelect();
+
+      const $modal = $('#modal-bulk-transfer');
+      $modal.fadeIn(200).css('display', 'flex');
+      if (window.lucide) lucide.createIcons();
+    });
+
+    $('#modal-bulk-close, #btn-cancel-bulk-transfer').on('click', function () {
+      $('#modal-bulk-transfer').fadeOut(150);
+    });
+
+    $('#modal-bulk-transfer').on('click', function (e) {
+      if ($(e.target).is('#modal-bulk-transfer')) {
+        $(this).fadeOut(150);
+      }
+    });
+
+    $(document).on('keydown', function (e) {
+      if (e.key === 'Escape' && $('#modal-bulk-transfer').is(':visible')) {
+        $('#modal-bulk-transfer').fadeOut(150);
+      }
+    });
+
+    // Soumission du transfert en masse
+    $('#form-bulk-transfer').on('submit', function (e) {
+      e.preventDefault();
+      const $form = $(this);
+      const $btn = $('#btn-submit-bulk-transfer');
+      const commercialCode = $('#select-bulk-commercial').val();
+      const motif = $('#input-bulk-motif').val();
+
+      if (selectedClients.size === 0) {
+        if (window.Swal) {
+          Swal.fire('Aucun client sélectionné', 'Veuillez cocher au moins un client à réaffecter.', 'warning');
+        } else {
+          alert('Veuillez cocher au moins un client.');
+        }
+        return;
+      }
+
+      if (!commercialCode) {
+        if (window.Swal) {
+          Swal.fire('Commercial requis', 'Veuillez sélectionner le commercial récepteur.', 'warning');
+        } else {
+          alert('Veuillez sélectionner un commercial.');
+        }
+        return;
+      }
+
+      const $selectedOption = $('#select-bulk-commercial option:selected');
+      if ($selectedOption.is(':disabled')) {
+        if (window.Swal) {
+          Swal.fire('Sélection non autorisée', 'Le commercial sélectionné gère déjà tous les clients sélectionnés.', 'warning');
+        } else {
+          alert('Ce commercial gère déjà tous les clients sélectionnés.');
+        }
+        return;
+      }
+
+      $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2"></span> Transfert groupé...');
+
+      const formData = {
+        csrf_token: $form.find('input[name="csrf_token"]').val(),
+        commercial_code: commercialCode,
+        motif: motif,
+        client_codes: Array.from(selectedClients.keys())
+      };
+
+      $.ajax({
+        url: $form.attr('action'),
+        type: 'POST',
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        data: formData,
+        dataType: 'json',
+        success: function (res) {
+          $btn.prop('disabled', false).html('<i data-lucide="check-check" style="width: 16px; height: 16px;"></i> Confirmer le Transfert Groupé');
+          if (window.lucide) lucide.createIcons();
+
+          if (res.status === 1 || res.status === 'success' || res.success) {
+            $('#modal-bulk-transfer').fadeOut(150);
+            selectedClients.clear();
+            $('#check-all-clients').prop('checked', false);
+            updateBulkToolbar();
+
+            if (window.Swal) {
+              Swal.fire({
+                icon: 'success',
+                title: 'Transfert groupé effectué !',
+                text: res.message || 'Les clients ont été réaffectés avec succès.',
+                confirmButtonColor: '#059669'
+              });
+            } else {
+              notifyToast(res.message || 'Transfert groupé effectué', 'success');
+            }
+            table.ajax.reload(null, false);
+          } else {
+            if (window.Swal) {
+              Swal.fire('Erreur', res.message || 'Erreur lors du transfert.', 'error');
+            } else {
+              notifyToast(res.message || 'Erreur lors du transfert', 'error');
+            }
+          }
+        },
+        error: function (xhr) {
+          $btn.prop('disabled', false).html('<i data-lucide="check-check" style="width: 16px; height: 16px;"></i> Confirmer le Transfert Groupé');
+          if (window.lucide) lucide.createIcons();
+          const msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Une erreur de communication est survenue.';
+          if (window.Swal) {
+            Swal.fire('Erreur serveur', msg, 'error');
+          } else {
+            notifyToast(msg, 'error');
+          }
+        }
+      });
     });
 
     // Basculement de statut via AJAX

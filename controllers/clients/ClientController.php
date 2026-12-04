@@ -18,10 +18,15 @@ class ClientController extends BaseController
         $params = [$etabCode];
 
         if (Context::isCommercial()) {
-            $whereClause .= " AND (c.user_code = ? OR EXISTS (SELECT 1 FROM souscriptions sub WHERE sub.client_code = c.code_client AND sub.user_code = ? AND sub.etablissement_code = ?))";
+            $whereClause .= " AND (
+                EXISTS (SELECT 1 FROM client_commercials cc_st WHERE cc_st.client_code = c.code_client AND cc_st.commercial_code = ? AND cc_st.statut_client_commercial = 'actif')
+                OR (
+                    NOT EXISTS (SELECT 1 FROM client_commercials cc_any WHERE cc_any.client_code = c.code_client)
+                    AND c.user_code = ?
+                )
+            )";
             $params[] = $userCode;
             $params[] = $userCode;
-            $params[] = $etabCode;
         } elseif (Context::isGestionnaire() && !empty($zoneCode)) {
             $whereClause .= " AND (c.zone_code = ? OR EXISTS (SELECT 1 FROM souscriptions sub WHERE sub.client_code = c.code_client AND sub.zone_code = ? AND sub.etablissement_code = ?))";
             $params[] = $zoneCode;
@@ -31,10 +36,6 @@ class ClientController extends BaseController
 
         $subSousExists = "SELECT 1 FROM souscriptions sub WHERE sub.client_code = c.code_client AND sub.etablissement_code = c.etablissement_code";
         $subExistsParams = [];
-        if (Context::isCommercial()) {
-            $subSousExists .= " AND sub.user_code = ?";
-            $subExistsParams[] = $userCode;
-        }
 
         $sql = "
             SELECT 
@@ -48,12 +49,15 @@ class ClientController extends BaseController
         ";
         $statsParams = array_merge($subExistsParams, $params);
 
-        // Cumul des cotisations encaissées pour les clients du périmètre
+        // Cumul des cotisations encaissées uniquement sur les souscriptions actives (validées ou soldées)
         $sqlCot = "
             SELECT COALESCE(SUM(cc.montant_cautisation_client), 0) as total_cotise
             FROM cautisation_clients cc
+            JOIN clients c ON c.code_client = cc.client_code
+            JOIN souscriptions sub ON sub.code_souscription = cc.souscription_code AND sub.etablissement_code = cc.etablissement_code
             WHERE cc.etablissement_code = ?
               AND (cc.statut_cautisation_client != 'annule' OR cc.statut_cautisation_client IS NULL)
+              AND LOWER(TRIM(sub.statut_souscription)) IN ('valide', 'solde')
         ";
         $cotParams = [$etabCode];
         if (!empty($zoneCode)) {
@@ -65,9 +69,48 @@ class ClientController extends BaseController
             $cotParams[] = $anneeCode;
         }
         if (Context::isCommercial()) {
-            $sqlCot .= " AND (cc.user_code = ? OR cc.commercial_code = ?)";
+            $sqlCot .= " AND (
+                EXISTS (SELECT 1 FROM client_commercials cc_st WHERE cc_st.client_code = c.code_client AND cc_st.commercial_code = ? AND cc_st.statut_client_commercial = 'actif')
+                OR (
+                    NOT EXISTS (SELECT 1 FROM client_commercials cc_any WHERE cc_any.client_code = c.code_client)
+                    AND c.user_code = ?
+                )
+            )";
             $cotParams[] = $userCode;
             $cotParams[] = $userCode;
+        }
+
+        // Total et ventilation par statut des contrats de souscription réels dans le périmètre
+        $sqlSous = "
+            SELECT 
+                COUNT(*) as total_souscriptions,
+                COUNT(CASE WHEN LOWER(TRIM(sub.statut_souscription)) = 'valide' THEN 1 END) as souscriptions_valide,
+                COUNT(CASE WHEN LOWER(TRIM(sub.statut_souscription)) = 'solde' THEN 1 END) as souscriptions_solde,
+                COUNT(CASE WHEN LOWER(TRIM(sub.statut_souscription)) = 'reconduite' THEN 1 END) as souscriptions_reconduite,
+                COUNT(CASE WHEN LOWER(TRIM(sub.statut_souscription)) = 'annule' THEN 1 END) as souscriptions_annule
+            FROM souscriptions sub
+            JOIN clients c ON c.code_client = sub.client_code
+            WHERE sub.etablissement_code = ?
+        ";
+        $sousParams = [$etabCode];
+        if (!empty($zoneCode)) {
+            $sqlSous .= " AND sub.zone_code = ?";
+            $sousParams[] = $zoneCode;
+        }
+        if (!empty($anneeCode)) {
+            $sqlSous .= " AND sub.annee_code = ?";
+            $sousParams[] = $anneeCode;
+        }
+        if (Context::isCommercial()) {
+            $sqlSous .= " AND (
+                EXISTS (SELECT 1 FROM client_commercials cc_st WHERE cc_st.client_code = c.code_client AND cc_st.commercial_code = ? AND cc_st.statut_client_commercial = 'actif')
+                OR (
+                    NOT EXISTS (SELECT 1 FROM client_commercials cc_any WHERE cc_any.client_code = c.code_client)
+                    AND c.user_code = ?
+                )
+            )";
+            $sousParams[] = $userCode;
+            $sousParams[] = $userCode;
         }
 
         try {
@@ -79,10 +122,19 @@ class ClientController extends BaseController
             $stmtCot->execute($cotParams);
             $resCot = $stmtCot->fetch(PDO::FETCH_ASSOC) ?: [];
 
+            $stmtSous = $this->model->getCon()->prepare($sqlSous);
+            $stmtSous->execute($sousParams);
+            $resSous = $stmtSous->fetch(PDO::FETCH_ASSOC) ?: [];
+
             $total = (int)($res['total_clients'] ?? 0);
             $actifs = (int)($res['clients_actifs'] ?? 0);
             $inactifs = (int)($res['clients_inactifs'] ?? 0);
             $souscripteurs = (int)($res['clients_souscripteurs'] ?? 0);
+            $totalSouscriptions = (int)($resSous['total_souscriptions'] ?? 0);
+            $sousValide = (int)($resSous['souscriptions_valide'] ?? 0);
+            $sousSolde = (int)($resSous['souscriptions_solde'] ?? 0);
+            $sousReconduite = (int)($resSous['souscriptions_reconduite'] ?? 0);
+            $sousAnnule = (int)($resSous['souscriptions_annule'] ?? 0);
             $nouveaux = (int)($res['nouveaux_ce_mois'] ?? 0);
             $totalCotise = (float)($resCot['total_cotise'] ?? 0);
             $tauxEngagement = $total > 0 ? round(($souscripteurs / $total) * 100, 1) : 0;
@@ -93,6 +145,11 @@ class ClientController extends BaseController
                 'clients_actifs' => $actifs,
                 'clients_inactifs' => $inactifs,
                 'clients_souscripteurs' => $souscripteurs,
+                'total_souscriptions' => $totalSouscriptions,
+                'souscriptions_valide' => $sousValide,
+                'souscriptions_solde' => $sousSolde,
+                'souscriptions_reconduite' => $sousReconduite,
+                'souscriptions_annule' => $sousAnnule,
                 'nouveaux_ce_mois' => $nouveaux,
                 'total_cotise' => $totalCotise,
                 'taux_engagement' => $tauxEngagement,
@@ -105,6 +162,11 @@ class ClientController extends BaseController
                 'clients_actifs' => 0,
                 'clients_inactifs' => 0,
                 'clients_souscripteurs' => 0,
+                'total_souscriptions' => 0,
+                'souscriptions_valide' => 0,
+                'souscriptions_solde' => 0,
+                'souscriptions_reconduite' => 0,
+                'souscriptions_annule' => 0,
                 'nouveaux_ce_mois' => 0,
                 'total_cotise' => 0,
                 'taux_engagement' => 0,
@@ -117,9 +179,25 @@ class ClientController extends BaseController
     {
         $this->requirePermission(['COMMERCIAL_VIEW_OWN_CLIENTS', 'GESTIONNAIRE_VIEW_ALL_CLIENTS']);
         $stats = $this->getStats();
+        $commerciaux = $this->getActiveCommerciaux();
         $this->loadView('../views/clients/list.php', [
-            'stats' => $stats
+            'stats' => $stats,
+            'commerciaux' => $commerciaux
         ]);
+    }
+
+    private function getActiveCommerciaux(): array
+    {
+        $etabCode = Context::etablissement();
+        $stmtComms = $this->model->getCon()->prepare("
+            SELECT u.code_user, u.nom_user, u.prenom_user, u.telephone_user, u.matricule_user, u.commission
+            FROM users u
+            INNER JOIN user_roles ur ON ur.user_code = u.code_user AND ur.role_code = 'ROLE_COMMERCIAL'
+            WHERE u.statut_user = 'actif' AND (u.etablissement_code = ? OR ? = 1)
+            ORDER BY u.nom_user ASC, u.prenom_user ASC
+        ");
+        $stmtComms->execute([$etabCode, Context::hasJoker() ? 1 : 0]);
+        return $stmtComms->fetchAll(PDO::FETCH_ASSOC) ?: [];
     }
 
     public function apiList()
@@ -132,38 +210,49 @@ class ClientController extends BaseController
 
         $subSousSql = "SELECT COUNT(*) FROM souscriptions sub WHERE sub.client_code = c.code_client AND sub.etablissement_code = c.etablissement_code";
         $subSousParams = [];
-        if (Context::isCommercial()) {
-            $subSousSql .= " AND sub.user_code = ?";
-            $subSousParams[] = $userCode;
-        }
 
-        $subCotSql = "SELECT COALESCE(SUM(montant_cautisation_client), 0) FROM cautisation_clients cc 
+        $subCotSql = "SELECT COALESCE(SUM(cc.montant_cautisation_client), 0) FROM cautisation_clients cc 
+                      JOIN souscriptions sub ON sub.code_souscription = cc.souscription_code AND sub.etablissement_code = cc.etablissement_code
                       WHERE cc.client_code = c.code_client 
                         AND cc.etablissement_code = c.etablissement_code 
-                        AND (cc.statut_cautisation_client != 'annule' OR cc.statut_cautisation_client IS NULL)";
+                        AND (cc.statut_cautisation_client != 'annule' OR cc.statut_cautisation_client IS NULL)
+                        AND LOWER(TRIM(sub.statut_souscription)) IN ('valide', 'solde')";
         $subCotParams = [];
-        if (Context::isCommercial()) {
-            $subCotSql .= " AND (cc.user_code = ? OR cc.commercial_code = ?)";
-            $subCotParams[] = $userCode;
-            $subCotParams[] = $userCode;
-        }
 
         $sql = "
             SELECT c.*, z.libelle_zone,
+                   (CASE 
+                       WHEN cc_act.commercial_code IS NOT NULL THEN cc_act.commercial_code
+                       WHEN NOT EXISTS (SELECT 1 FROM client_commercials cc_all WHERE cc_all.client_code = c.code_client) THEN c.user_code
+                       ELSE NULL
+                   END) as active_commercial_code,
+                   TRIM(CONCAT(COALESCE(u_comm.nom_user, ''), ' ', COALESCE(u_comm.prenom_user, ''))) as nom_commercial,
+                   u_comm.telephone_user as telephone_commercial,
                    ({$subSousSql}) as nb_souscriptions,
                    ({$subCotSql}) as total_cotise
             FROM clients c
             LEFT JOIN zones z ON z.code_zone = c.zone_code
+            LEFT JOIN client_commercials cc_act ON cc_act.client_code = c.code_client AND cc_act.statut_client_commercial = 'actif'
+            LEFT JOIN users u_comm ON u_comm.code_user = (CASE 
+                       WHEN cc_act.commercial_code IS NOT NULL THEN cc_act.commercial_code
+                       WHEN NOT EXISTS (SELECT 1 FROM client_commercials cc_all WHERE cc_all.client_code = c.code_client) THEN c.user_code
+                       ELSE NULL
+                   END)
             WHERE c.etablissement_code = ?
         ";
         $params = array_merge($subSousParams, $subCotParams, [$etabCode]);
 
         // Application du filtrage strict selon le rôle RBAC (Context)
         if (Context::isCommercial()) {
-            $sql .= " AND (c.user_code = ? OR EXISTS (SELECT 1 FROM souscriptions sub2 WHERE sub2.client_code = c.code_client AND sub2.user_code = ? AND sub2.etablissement_code = ?))";
+            $sql .= " AND (
+                cc_act.commercial_code = ?
+                OR (
+                    NOT EXISTS (SELECT 1 FROM client_commercials cc_any WHERE cc_any.client_code = c.code_client)
+                    AND c.user_code = ?
+                )
+            )";
             $params[] = $userCode;
             $params[] = $userCode;
-            $params[] = $etabCode;
         } elseif (Context::isGestionnaire() && !empty($zoneCode)) {
             $sql .= " AND (c.zone_code = ? OR EXISTS (SELECT 1 FROM souscriptions sub2 WHERE sub2.client_code = c.code_client AND sub2.zone_code = ? AND sub2.etablissement_code = ?))";
             $params[] = $zoneCode;
@@ -182,6 +271,7 @@ class ClientController extends BaseController
         $totalActifs = 0;
         $totalInactifs = 0;
         $totalSouscripteurs = 0;
+        $totalSouscriptions = 0;
         $cumulCotise = 0;
 
         foreach ($clients as $c) {
@@ -195,6 +285,7 @@ class ClientController extends BaseController
 
             $nbSous = (int)($c['nb_souscriptions'] ?? 0);
             if ($nbSous > 0) $totalSouscripteurs++;
+            $totalSouscriptions += $nbSous;
 
             $cotise = (float)($c['total_cotise'] ?? 0);
             $cumulCotise += $cotise;
@@ -213,6 +304,9 @@ class ClientController extends BaseController
                 'editId' => $idCrypte,
                 'nom_complet' => $nomComplet,
                 'initiales' => $inits,
+                'active_commercial_code' => $c['active_commercial_code'] ?? '',
+                'nom_commercial' => !empty(trim($c['nom_commercial'] ?? '')) ? trim($c['nom_commercial']) : (!empty($c['active_commercial_code']) ? $c['active_commercial_code'] : 'Non assigné'),
+                'telephone_commercial' => $c['telephone_commercial'] ?? '',
                 'date_creation' => !empty($c['created_at_client']) ? date('d/m/Y', strtotime($c['created_at_client'])) : '-',
                 'nb_souscriptions' => $nbSous,
                 'total_cotise' => $cotise,
@@ -221,17 +315,17 @@ class ClientController extends BaseController
             ]);
         }
 
+        $fullStats = $this->getStats();
+        $fullStats['total_clients'] = $totalClients;
+        $fullStats['clients_actifs'] = $totalActifs;
+        $fullStats['clients_inactifs'] = $totalInactifs;
+        $fullStats['clients_souscripteurs'] = $totalSouscripteurs;
+        $fullStats['taux_engagement'] = $totalClients > 0 ? round(($totalSouscripteurs / $totalClients) * 100, 1) : 0;
+        $fullStats['taux_actifs'] = $totalClients > 0 ? round(($totalActifs / $totalClients) * 100, 1) : 0;
+
         $this->json([
             'data' => $data,
-            'stats' => [
-                'total_clients' => $totalClients,
-                'clients_actifs' => $totalActifs,
-                'clients_inactifs' => $totalInactifs,
-                'clients_souscripteurs' => $totalSouscripteurs,
-                'total_cotise' => $cumulCotise,
-                'taux_engagement' => $totalClients > 0 ? round(($totalSouscripteurs / $totalClients) * 100, 1) : 0,
-                'taux_actifs' => $totalClients > 0 ? round(($totalActifs / $totalClients) * 100, 1) : 0
-            ]
+            'stats' => $fullStats
         ]);
     }
 
@@ -321,6 +415,15 @@ class ClientController extends BaseController
 
         $filteredData = array_intersect_key($data, array_flip($cols));
         if ($this->model->create($filteredData)) {
+            $targetCommercial = Context::isCommercial() ? $userCode : (!empty($data['user_code']) ? $data['user_code'] : null);
+            if (!empty($targetCommercial)) {
+                try {
+                    $modelCC = new ModelClientCommercial();
+                    $modelCC->assignClient($data['code_client'], $targetCommercial, $userCode, $etabCode, $data['zone_code'] ?? null);
+                } catch (Exception $e) {
+                    error_log("Error initial client_commercials assignment: " . $e->getMessage());
+                }
+            }
             $this->success('Client créé avec succès!', ['code_client' => $data['code_client']]);
         } else {
             $this->error('Erreur lors de la création du client');
@@ -422,9 +525,44 @@ class ClientController extends BaseController
                 return;
             }
 
+            // Contrôle d'accès strict pour les commerciaux selon la règle d'attribution
+            if (Context::isCommercial()) {
+                $userCode = Context::user();
+                $stmtOwnership = $this->model->getCon()->prepare("
+                    SELECT 1 FROM clients c 
+                    WHERE c.id_client = ? 
+                      AND (
+                          EXISTS (SELECT 1 FROM client_commercials cc WHERE cc.client_code = c.code_client AND cc.commercial_code = ? AND cc.statut_client_commercial = 'actif')
+                          OR (NOT EXISTS (SELECT 1 FROM client_commercials cc_any WHERE cc_any.client_code = c.code_client) AND c.user_code = ?)
+                      )
+                ");
+                $stmtOwnership->execute([$id, $userCode, $userCode]);
+                if (!$stmtOwnership->fetchColumn()) {
+                    $this->renderNotFound("Vous n'avez pas l'autorisation d'accéder à la fiche de ce client.");
+                    return;
+                }
+            }
+
             $etabCode = Context::etablissement();
             $zoneCode = Context::zone();
             $anneeCode = Context::annee();
+
+            // Gestion de l'affectation active et de l'historique commercial
+            $modelClientComm = new ModelClientCommercial();
+            $modelClientComm->initMissingActiveAssignments($etabCode);
+            $activeAssignment = $modelClientComm->getActiveCommercial($item['code_client']);
+
+            if ($activeAssignment) {
+                $item['commercial_nom'] = $activeAssignment['nom_user'];
+                $item['commercial_prenom'] = $activeAssignment['prenom_user'];
+                $item['commercial_matricule'] = $activeAssignment['matricule_user'];
+                $item['commercial_telephone'] = $activeAssignment['telephone_user'];
+                $item['active_commercial_code'] = $activeAssignment['commercial_code'];
+            }
+            $historyCommercial = $modelClientComm->getHistoryByClient($item['code_client']);
+
+            // Récupérer la liste des commerciaux actifs pour le modal de transfert
+            $commerciaux = $this->getActiveCommerciaux();
 
             // Récupérer les souscriptions de ce client avec filtrage par rôle
             $sql = "
@@ -446,7 +584,8 @@ class ClientController extends BaseController
             $params = [$item['code_client'], $etabCode];
 
             if (Context::isCommercial()) {
-                $sql .= " AND s.user_code = ?";
+                $sql .= " AND (s.user_code = ? OR EXISTS (SELECT 1 FROM client_commercials cc WHERE cc.client_code = s.client_code AND cc.commercial_code = ? AND cc.statut_client_commercial = 'actif'))";
+                $params[] = Context::user();
                 $params[] = Context::user();
             }
 
@@ -489,7 +628,7 @@ class ClientController extends BaseController
             }
             unset($s);
 
-            // Récupérer la liste des cotisations (versements) effectuées par ce client
+            // Récupérer la liste des cotisations effectuées par ce client
             $sqlCot = "
                 SELECT cc.*, s.code_souscription
                 FROM cautisation_clients cc
@@ -521,11 +660,163 @@ class ClientController extends BaseController
             return;
         }
         $this->loadView('../views/clients/details.php', [
-            'item' => $item,
-            'souscriptions' => $souscriptions,
-            'cotisations' => $cotisations,
-            'encryptedId' => $encryptedId
+            'item'              => $item,
+            'souscriptions'     => $souscriptions,
+            'cotisations'       => $cotisations,
+            'encryptedId'       => $encryptedId,
+            'historyCommercial' => $historyCommercial,
+            'commerciaux'       => $commerciaux,
+            'activeCommercial'  => $activeAssignment
         ]);
+    }
+
+    public function transferCommercial()
+    {
+        $this->requirePost(false);
+        $this->requirePermission(['ADMIN_MANAGE_USERS', 'GESTIONNAIRE_VIEW_ALL_CLIENTS', 'GESTIONNAIRE_MANAGE_PACKS']);
+
+        if (!Validator::validateCsrfToken($_POST['csrf_token'] ?? '')) {
+            $this->error('Token CSRF invalide ou session expirée.');
+            return;
+        }
+
+        $clientCode = trim($_POST['client_code'] ?? '');
+        $newCommercialCode = trim($_POST['commercial_code'] ?? '');
+        $etabCode = Context::etablissement();
+        $adminCode = Context::user();
+
+        if (empty($clientCode)) {
+            $this->error('Code client manquant.');
+            return;
+        }
+
+        if (empty($newCommercialCode)) {
+            $this->error('Veuillez sélectionner le nouveau commercial.');
+            return;
+        }
+
+        // Vérifier que le commercial cible existe et est actif
+        $stmtCheckComm = $this->model->getCon()->prepare("
+            SELECT u.code_user, u.nom_user, u.prenom_user 
+            FROM users u 
+            INNER JOIN user_roles ur ON ur.user_code = u.code_user AND ur.role_code = 'ROLE_COMMERCIAL'
+            WHERE u.code_user = ? AND u.statut_user = 'actif'
+            LIMIT 1
+        ");
+        $stmtCheckComm->execute([$newCommercialCode]);
+        $newComm = $stmtCheckComm->fetch(PDO::FETCH_ASSOC);
+
+        if (!$newComm) {
+            $this->error('Commercial sélectionné introuvable ou inactif.');
+            return;
+        }
+
+        $modelClientComm = new ModelClientCommercial();
+        if ($modelClientComm->assignClient($clientCode, $newCommercialCode, $adminCode, $etabCode)) {
+            $nomNouveau = trim($newComm['nom_user'] . ' ' . $newComm['prenom_user']);
+            $this->success("Le client a été affecté avec succès au commercial <strong>" . htmlspecialchars($nomNouveau) . "</strong> ! Les versements et commissions passés restent 100% rattachés au précédent commercial.", [
+                'client_code'     => $clientCode,
+                'commercial_code' => $newCommercialCode,
+                'reload'          => true
+            ]);
+        } else {
+            $this->error("Erreur technique lors de la réaffectation du client.");
+        }
+    }
+
+    public function bulkTransferCommercial()
+    {
+        $this->requirePost(false);
+        $this->requirePermission(['ADMIN_MANAGE_USERS', 'GESTIONNAIRE_VIEW_ALL_CLIENTS', 'GESTIONNAIRE_MANAGE_PACKS']);
+
+        if (!Validator::validateCsrfToken($_POST['csrf_token'] ?? '')) {
+            $this->error('Token CSRF invalide ou session expirée.');
+            return;
+        }
+
+        $clientCodes = $_POST['client_codes'] ?? [];
+        if (!is_array($clientCodes)) {
+            $clientCodes = !empty($clientCodes) ? explode(',', (string)$clientCodes) : [];
+        }
+        $clientCodes = array_values(array_unique(array_filter(array_map('trim', $clientCodes))));
+
+        $newCommercialCode = trim($_POST['commercial_code'] ?? '');
+        $etabCode = Context::etablissement();
+        $adminCode = Context::user();
+
+        if (empty($clientCodes)) {
+            $this->error('Veuillez sélectionner au moins un client à affecter.');
+            return;
+        }
+
+        if (empty($newCommercialCode)) {
+            $this->error('Veuillez sélectionner le commercial d\'affectation.');
+            return;
+        }
+
+        $stmtCheckComm = $this->model->getCon()->prepare("
+            SELECT u.code_user, u.nom_user, u.prenom_user 
+            FROM users u 
+            INNER JOIN user_roles ur ON ur.user_code = u.code_user AND ur.role_code = 'ROLE_COMMERCIAL'
+            WHERE u.code_user = ? AND u.statut_user = 'actif'
+            LIMIT 1
+        ");
+        $stmtCheckComm->execute([$newCommercialCode]);
+        $newComm = $stmtCheckComm->fetch(PDO::FETCH_ASSOC);
+
+        if (!$newComm) {
+            $this->error('Commercial sélectionné introuvable ou inactif.');
+            return;
+        }
+
+        $modelClientComm = new ModelClientCommercial();
+
+        // Vérification : si tous les clients sélectionnés appartiennent déjà à ce commercial
+        $allAlreadyAssigned = true;
+        foreach ($clientCodes as $cCode) {
+            $activeComm = $modelClientComm->getActiveCommercial($cCode);
+            $currCommCode = $activeComm['commercial_code'] ?? '';
+            if (empty($currCommCode)) {
+                $stmtCl = $this->model->getCon()->prepare("SELECT user_code FROM clients WHERE code_client = ? LIMIT 1");
+                $stmtCl->execute([$cCode]);
+                $currCommCode = $stmtCl->fetchColumn() ?: '';
+            }
+            if ($currCommCode !== $newCommercialCode) {
+                $allAlreadyAssigned = false;
+                break;
+            }
+        }
+
+        if ($allAlreadyAssigned) {
+            $this->error('Tous les clients sélectionnés sont déjà affectés à ce commercial.');
+            return;
+        }
+
+        $res = $modelClientComm->assignMultipleClients($clientCodes, $newCommercialCode, $adminCode, $etabCode);
+
+        $nomNouveau = trim($newComm['nom_user'] . ' ' . $newComm['prenom_user']);
+        $this->success("Transfert groupé réussi : <strong>{$res['succes']}</strong> client(s) affecté(s) au commercial <strong>" . htmlspecialchars($nomNouveau) . "</strong>. L'historique et la séparation des commissions ont été préservés.", [
+            'stats'  => $res,
+            'reload' => true
+        ]);
+    }
+
+    public function historyCommercial($details)
+    {
+        $this->requirePermission(['COMMERCIAL_VIEW_OWN_CLIENTS', 'GESTIONNAIRE_VIEW_ALL_CLIENTS']);
+        try {
+            $id = $this->validator->decrypter($details);
+            $client = $this->model->getById($id);
+            if (!$client) {
+                $this->json(['error' => 'Client introuvable'], 404);
+                return;
+            }
+            $modelClientComm = new ModelClientCommercial();
+            $history = $modelClientComm->getHistoryByClient($client['code_client']);
+            $this->json(['status' => 1, 'data' => $history]);
+        } catch (Exception $e) {
+            $this->json(['error' => 'Identifiant client invalide'], 400);
+        }
     }
 
     public function edition($details)

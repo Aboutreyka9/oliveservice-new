@@ -18,43 +18,99 @@ class SouscriptionController extends BaseController
         $items = $this->model->getAllWithDetails($userScopeFilter, $zoneScopeFilter, $anneeScopeFilter);
 
         $totalSouscriptions = count($items);
-        $totalEngage = 0;
-        $totalCotise = 0;
+        $totalValideCount = 0;
         $totalSoldeCount = 0;
-        $totalEnCoursCount = 0;
+        $totalReconduiteCount = 0;
+        $totalAnnuleCount = 0;
+
+        $totalValideEngage = 0;
+        $totalValideCotise = 0;
+        $totalSoldeEngage = 0;
+        $totalSoldeCotise = 0;
+        $totalReconduiteEngage = 0;
+        $totalReconduiteCotise = 0;
+        $totalAnnuleEngage = 0;
+        $totalAnnuleCotise = 0;
 
         foreach ($items as $s) {
             $sumPrixCotisation = (float)($s['sum_prix_cotisation_pack'] ?? 0);
             $nombreJourSession = (int)($s['nombre_jour_session'] ?? 0);
             $totaleSouscription = (float)($s['totale_souscription'] ?? ($sumPrixCotisation * $nombreJourSession));
             $montantCotise = (float)($s['montant_total_cotise'] ?? 0);
+            $statut = strtolower(trim($s['statut_souscription'] ?? 'valide'));
 
-            $totalEngage += $totaleSouscription;
-            $totalCotise += $montantCotise;
-
-            if (($s['statut_souscription'] ?? '') === 'solde') {
-                $totalSoldeCount++;
-            } else {
-                $totalEnCoursCount++;
+            switch ($statut) {
+                case 'solde':
+                    $totalSoldeCount++;
+                    $totalSoldeEngage += $totaleSouscription;
+                    $totalSoldeCotise += $montantCotise;
+                    break;
+                case 'reconduite':
+                case 'reconduit':
+                    $totalReconduiteCount++;
+                    $totalReconduiteEngage += $totaleSouscription;
+                    $totalReconduiteCotise += $montantCotise;
+                    break;
+                case 'annule':
+                case 'annulé':
+                case 'annulee':
+                case 'annulée':
+                    $totalAnnuleCount++;
+                    $totalAnnuleEngage += $totaleSouscription;
+                    $totalAnnuleCotise += $montantCotise;
+                    break;
+                case 'valide':
+                default:
+                    $totalValideCount++;
+                    $totalValideEngage += $totaleSouscription;
+                    $totalValideCotise += $montantCotise;
+                    break;
             }
         }
 
-        $resteARecouvrer = max(0, $totalEngage - $totalCotise);
-        $tauxRecouvrement = $totalEngage > 0 ? round(($totalCotise / $totalEngage) * 100, 1) : 0;
+        $totalEngageGlobal = $totalValideEngage + $totalSoldeEngage + $totalReconduiteEngage + $totalAnnuleEngage;
+        $totalCotiseGlobal = $totalValideCotise + $totalSoldeCotise + $totalReconduiteCotise + $totalAnnuleCotise;
+
+        $totalEngageActif = $totalValideEngage + $totalSoldeEngage;
+        $totalCotiseActif = $totalValideCotise + $totalSoldeCotise;
+
+        $resteARecouvrer = max(0, $totalValideEngage - $totalValideCotise);
+        $tauxRecouvrement = $totalEngageActif > 0 ? round(($totalCotiseActif / $totalEngageActif) * 100, 1) : 0;
+        $clientsDistincts = count(array_unique(array_filter(array_column($items, 'client_code'))));
 
         $stats = [
             'total_souscriptions' => $totalSouscriptions,
-            'total_engage' => $totalEngage,
-            'total_cotise' => $totalCotise,
+            'total_clients_souscripteurs' => $clientsDistincts,
+            'total_engage' => $totalEngageGlobal,
+            'total_engage_actif' => $totalEngageActif,
+            'total_cotise' => $totalCotiseGlobal,
+            'total_cotise_actif' => $totalCotiseActif,
             'reste_a_recouvrer' => $resteARecouvrer,
             'taux_recouvrement' => $tauxRecouvrement,
-            'total_encours_count' => $totalEnCoursCount,
+            'total_encours_count' => $totalValideCount,
+            'total_valide_count' => $totalValideCount,
+            'total_valide_engage' => $totalValideEngage,
+            'total_valide_cotise' => $totalValideCotise,
             'total_solde_count' => $totalSoldeCount,
+            'total_solde_engage' => $totalSoldeEngage,
+            'total_solde_cotise' => $totalSoldeCotise,
+            'total_reconduite_count' => $totalReconduiteCount,
+            'total_reconduite_engage' => $totalReconduiteEngage,
+            'total_reconduite_cotise' => $totalReconduiteCotise,
+            'total_annule_count' => $totalAnnuleCount,
+            'total_annule_engage' => $totalAnnuleEngage,
+            'total_annule_cotise' => $totalAnnuleCotise,
         ];
 
         $this->loadView('../views/souscriptions/list.php', [
             'stats' => $stats
         ]);
+    }
+
+    public function annulees()
+    {
+        $_GET['statut'] = 'annule';
+        return $this->list();
     }
 
     public function apiList()
@@ -258,6 +314,288 @@ class SouscriptionController extends BaseController
         }
     }
 
+    public function annuler()
+    {
+        $this->requirePost(false);
+        if (!Context::isAdmin() && !$this->hasPermission('GESTIONNAIRE_ANNULER_SOUSCRIPTION')) {
+            $this->renderForbidden("Vous ne disposez pas de l'autorisation requise [GESTIONNAIRE_ANNULER_SOUSCRIPTION] pour annuler cette souscription.");
+            return;
+        }
+
+        if (!Validator::validateCsrfToken($_POST['csrf_token'] ?? '')) {
+            $this->error('Token CSRF invalide ou session expirée.');
+            return;
+        }
+
+        $idRaw = trim($_POST['id'] ?? '');
+        $codeSouscription = trim($_POST['code_souscription'] ?? '');
+
+        $id = null;
+        if (!empty($idRaw)) {
+            try {
+                $id = is_numeric($idRaw) ? (int)$idRaw : (int)$this->validator->decrypter($idRaw);
+            } catch (Exception $e) {
+                $id = null;
+            }
+        }
+
+        $stmt = $this->model->getCon()->prepare("SELECT * FROM souscriptions WHERE id_souscription = ? OR code_souscription = ? LIMIT 1");
+        $stmt->execute([$id ?: 0, $codeSouscription ?: '']);
+        $souscription = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$souscription) {
+            $this->error('Souscription introuvable.');
+            return;
+        }
+
+        $etabCode = Context::etablissement();
+        if (!Context::isSuperAdmin() && !empty($etabCode) && ($souscription['etablissement_code'] ?? '') !== $etabCode) {
+            $this->error('Vous n\'avez pas accès à cette souscription.');
+            return;
+        }
+
+        if (($souscription['statut_souscription'] ?? '') === 'annule') {
+            $this->error('Cette souscription est déjà annulée.');
+            return;
+        }
+
+        $stmtUpd = $this->model->getCon()->prepare("
+            UPDATE souscriptions 
+            SET statut_souscription = 'annule', updated_at_souscription = NOW() 
+            WHERE id_souscription = ?
+        ");
+        $success = $stmtUpd->execute([$souscription['id_souscription']]);
+
+        if ($success) {
+            $this->success('La souscription a été annulée avec succès.', ['reload' => true]);
+        } else {
+            $this->error('Erreur technique lors de l\'annulation de la souscription.');
+        }
+    }
+
+    public function reconduire()
+    {
+        $this->requirePost(false);
+        if (!Context::isAdmin() && !$this->hasPermission(['COMMERCIAL_RECONDUIRE_SOUSCRIPTION', 'GESTIONNAIRE_RECONDUIRE_SOUSCRIPTION', 'COMMERCIAL_ADD_SOUSCRIPTION', 'GESTIONNAIRE_EDIT_SOUSCRIPTION', 'MAIN_ACCESS'])) {
+            $this->renderForbidden("Vous ne disposez pas des autorisations nécessaires pour reconduire cette souscription.");
+            return;
+        }
+
+        if (!Validator::validateCsrfToken($_POST['csrf_token'] ?? '')) {
+            $this->error('Token CSRF invalide ou session expirée.');
+            return;
+        }
+
+        $idRaw = trim($_POST['id'] ?? '');
+        $codeSouscription = trim($_POST['code_souscription'] ?? '');
+
+        $id = null;
+        if (!empty($idRaw)) {
+            try {
+                $id = is_numeric($idRaw) ? (int)$idRaw : (int)$this->validator->decrypter($idRaw);
+            } catch (Exception $e) {
+                $id = null;
+            }
+        }
+
+        $stmt = $this->model->getCon()->prepare("SELECT * FROM souscriptions WHERE id_souscription = ? OR code_souscription = ? LIMIT 1");
+        $stmt->execute([$id ?: 0, $codeSouscription ?: '']);
+        $souscription = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$souscription) {
+            $this->error('Souscription introuvable.');
+            return;
+        }
+
+        $etabCode = Context::etablissement();
+        if (!Context::isSuperAdmin() && !empty($etabCode) && ($souscription['etablissement_code'] ?? '') !== $etabCode) {
+            $this->error('Vous n\'avez pas accès à cette souscription.');
+            return;
+        }
+
+        if (($souscription['statut_souscription'] ?? '') === 'annule') {
+            $this->error('Impossible de reconduire une souscription déjà annulée.');
+            return;
+        }
+
+        $stmtUpd = $this->model->getCon()->prepare("
+            UPDATE souscriptions 
+            SET statut_souscription = 'reconduite', updated_at_souscription = NOW() 
+            WHERE id_souscription = ?
+        ");
+        $success = $stmtUpd->execute([$souscription['id_souscription']]);
+
+        if ($success) {
+            $redirectUrl = RACINE . 'souscription/ressouscription?client_code=' . urlencode($souscription['client_code']);
+            $this->success('La souscription a été marquée comme reconduite avec succès.', [
+                'reload' => true,
+                'redirect' => $redirectUrl
+            ]);
+        } else {
+            $this->error('Erreur technique lors de la reconduction de la souscription.');
+        }
+    }
+
+    public function reconductions()
+    {
+        $this->requirePermission(['COMMERCIAL_VIEW_OWN_SOUSCRIPTIONS', 'GESTIONNAIRE_VIEW_ALL_SOUSCRIPTIONS']);
+
+        $userScopeFilter = Context::isCommercial() ? Context::user() : null;
+        $zoneScopeFilter = Context::isGestionnaire() ? Context::zone() : null;
+        $anneeScopeFilter = Context::annee();
+
+        $items = $this->model->getAllWithDetails($userScopeFilter, $zoneScopeFilter, $anneeScopeFilter);
+
+        $totalReconduiteCount = 0;
+        $totalReconduiteEngage = 0;
+        $totalReconduiteCotise = 0;
+
+        $totalEligibleCount = 0;
+        $totalEligibleEngage = 0;
+        $totalEligibleCotise = 0;
+
+        $clientsReconduits = [];
+        $clientsEligibles = [];
+
+        foreach ($items as $s) {
+            $sumPrixCotisation = (float)($s['sum_prix_cotisation_pack'] ?? 0);
+            $nombreJourSession = (int)($s['nombre_jour_session'] ?? 0);
+            $totaleSouscription = (float)($s['totale_souscription'] ?? ($sumPrixCotisation * $nombreJourSession));
+            $montantCotise = (float)($s['montant_total_cotise'] ?? 0);
+            $statut = strtolower(trim($s['statut_souscription'] ?? 'valide'));
+            $clientCode = $s['client_code'] ?? '';
+
+            if (in_array($statut, ['reconduite', 'reconduit'])) {
+                $totalReconduiteCount++;
+                $totalReconduiteEngage += $totaleSouscription;
+                $totalReconduiteCotise += $montantCotise;
+                if (!empty($clientCode)) {
+                    $clientsReconduits[$clientCode] = true;
+                }
+            } elseif (in_array($statut, ['solde', 'soldee', 'soldée']) || ($statut === 'valide' && $montantCotise >= $totaleSouscription && $totaleSouscription > 0)) {
+                $totalEligibleCount++;
+                $totalEligibleEngage += $totaleSouscription;
+                $totalEligibleCotise += $montantCotise;
+                if (!empty($clientCode)) {
+                    $clientsEligibles[$clientCode] = true;
+                }
+            }
+        }
+
+        $tauxReconduiteRecouvrement = $totalReconduiteEngage > 0 
+            ? round(($totalReconduiteCotise / $totalReconduiteEngage) * 100, 1) 
+            : 0;
+
+        $stats = [
+            'total_reconduite_count' => $totalReconduiteCount,
+            'total_reconduite_engage' => $totalReconduiteEngage,
+            'total_reconduite_cotise' => $totalReconduiteCotise,
+            'taux_reconduite_recouvrement' => $tauxReconduiteRecouvrement,
+            'clients_reconduits_count' => count($clientsReconduits),
+            'total_eligible_count' => $totalEligibleCount,
+            'total_eligible_engage' => $totalEligibleEngage,
+            'total_eligible_cotise' => $totalEligibleCotise,
+            'clients_eligibles_count' => count($clientsEligibles),
+            'total_tous_count' => count($items)
+        ];
+
+        // Liste des sessions pour la reconduction / affectation future
+        $sessions = [];
+        try {
+            $stmtSess = $this->model->getCon()->prepare("
+                SELECT code_session, libelle_session, date_debut_session, date_fin_session, nombre_jour_session 
+                FROM sessions 
+                WHERE etablissement_code = ? AND annee_code = ?
+                ORDER BY created_at_session DESC
+            ");
+            $stmtSess->execute([Context::etablissement(), Context::annee()]);
+            $sessions = $stmtSess->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (Exception $e) {
+            $sessions = [];
+        }
+
+        $this->loadView('../views/souscriptions/reconductions.php', [
+            'stats' => $stats,
+            'sessions' => $sessions
+        ]);
+    }
+
+    public function apiReconductions()
+    {
+        $this->requirePermission(['COMMERCIAL_VIEW_OWN_SOUSCRIPTIONS', 'GESTIONNAIRE_VIEW_ALL_SOUSCRIPTIONS']);
+
+        $userScopeFilter = Context::isCommercial() ? Context::user() : null;
+        $zoneScopeFilter = Context::isGestionnaire() ? Context::zone() : null;
+        $anneeScopeFilter = Context::annee();
+
+        $items = $this->model->getAllWithDetails($userScopeFilter, $zoneScopeFilter, $anneeScopeFilter);
+
+        $grouped = [];
+        foreach ($items as $s) {
+            $code = $s['code_souscription'];
+            if (!isset($grouped[$code])) {
+                $grouped[$code] = $s;
+                $grouped[$code]['packs'] = [];
+            }
+            if (!empty($s['libelle_pack'])) {
+                $grouped[$code]['packs'][] = $s['libelle_pack'];
+            }
+        }
+
+        $data = [];
+        foreach ($grouped as $s) {
+            $id = $s['id_souscription'];
+            $idCrypte = $this->validator->crypter($id);
+
+            $sumPrixCotisation = (float)($s['sum_prix_cotisation_pack'] ?? 0);
+            $nombreJourSession = (int)($s['nombre_jour_session'] ?? 0);
+            $totaleSouscription = (float)($s['totale_souscription'] ?? ($sumPrixCotisation * $nombreJourSession));
+            $montantCotise = (float)($s['montant_total_cotise'] ?? 0);
+            $soldeRestant = max(0, $totaleSouscription - $montantCotise);
+            $joursRestants = max(0, $nombreJourSession - (int)($s['nombre_jour_cotise'] ?? 0));
+            $statut = strtolower(trim($s['statut_souscription'] ?? 'valide'));
+
+            $isReconduite = in_array($statut, ['reconduite', 'reconduit']);
+            $isSolde = in_array($statut, ['solde', 'soldee', 'soldée']);
+            $isAnnule = in_array($statut, ['annule', 'annulé', 'annulee', 'annulée']);
+            $isEligible = ($isSolde || ($statut === 'valide' && $soldeRestant <= 0 && $totaleSouscription > 0)) && !$isReconduite && !$isAnnule;
+
+            $nbPacks = count($s['packs'] ?? []);
+            if ($nbPacks > 1) {
+                $packLabel = $s['packs'][0] . ' <small style="color:#64748B;">+' . ($nbPacks - 1) . ' autre(s)</small>';
+            } elseif ($nbPacks === 1) {
+                $packLabel = $s['packs'][0];
+            } else {
+                $packLabel = '-';
+            }
+
+            $data[] = array_merge($s, [
+                'id' => $id,
+                'editId' => $idCrypte,
+                'is_reconduite' => $isReconduite,
+                'is_eligible' => $isEligible,
+                'reconduction_status' => $isReconduite ? 'Reconduite' : ($isEligible ? 'Éligible' : ($isAnnule ? 'Annulée' : 'En cours')),
+                'nom_client_complet' => trim($s['nom_client'] ?? ''),
+                'telephone_client' => trim($s['telephone_client'] ?? ''),
+                'date_souscription' => isset($s['created_at_souscription']) && !empty($s['created_at_souscription'])
+                    ? date('d-m-Y', strtotime($s['created_at_souscription']))
+                    : '-',
+                'date_reconduction' => isset($s['updated_at_souscription']) && !empty($s['updated_at_souscription']) && $isReconduite
+                    ? date('d-m-Y', strtotime($s['updated_at_souscription']))
+                    : '-',
+                'libelle_pack' => $packLabel,
+                'nombre_packs' => $nbPacks,
+                'sum_prix_cotisation_pack' => $sumPrixCotisation,
+                'totale_souscription' => $totaleSouscription,
+                'solde_restant' => $soldeRestant,
+                'jours_restants' => $joursRestants,
+                'progression' => $nombreJourSession > 0 ? round((($s['nombre_jour_cotise'] ?? 0) / $nombreJourSession) * 100) : 0
+            ]);
+        }
+
+        $this->json(['data' => $data]);
+    }
+
     public function details($details)
     {
         $this->requirePermission(['COMMERCIAL_VIEW_OWN_SOUSCRIPTIONS', 'GESTIONNAIRE_VIEW_ALL_SOUSCRIPTIONS']);
@@ -269,9 +607,21 @@ class SouscriptionController extends BaseController
                 return;
             }
 
-            if (Context::isCommercial() && $item['user_code'] !== Context::user()) {
-                $this->renderForbidden("Vous n'êtes pas autorisé à consulter cette souscription.");
-                return;
+            if (Context::isCommercial()) {
+                $userCode = Context::user();
+                $stmtCheckClient = $this->model->getCon()->prepare("
+                    SELECT 1 FROM clients c 
+                    WHERE c.code_client = ? 
+                      AND (
+                          EXISTS (SELECT 1 FROM client_commercials cc WHERE cc.client_code = c.code_client AND cc.commercial_code = ? AND cc.statut_client_commercial = 'actif')
+                          OR (NOT EXISTS (SELECT 1 FROM client_commercials cc_any WHERE cc_any.client_code = c.code_client) AND c.user_code = ?)
+                      )
+                ");
+                $stmtCheckClient->execute([$item['client_code'], $userCode, $userCode]);
+                if (!$stmtCheckClient->fetchColumn()) {
+                    $this->renderForbidden("Vous n'êtes pas autorisé à consulter cette souscription.");
+                    return;
+                }
             }
 
             $packSouscrit = $this->model->getPackSouscrit($item['code_souscription']);
@@ -376,48 +726,80 @@ class SouscriptionController extends BaseController
         $modelCat = new ModelCategoriePack();
         $categories = $modelCat->getAll();
 
+        $commerciaux = [];
+        if (!Context::isCommercial()) {
+            $stmtComms = $this->model->getCon()->prepare("
+                SELECT u.code_user, u.nom_user, u.prenom_user, u.telephone_user, u.matricule_user
+                FROM users u
+                INNER JOIN user_roles ur ON ur.user_code = u.code_user AND ur.role_code = 'ROLE_COMMERCIAL'
+                WHERE u.statut_user = 'actif' AND (u.etablissement_code = ? OR ? = 1)
+                ORDER BY u.nom_user ASC, u.prenom_user ASC
+            ");
+            $stmtComms->execute([$etabCode, Context::hasJoker() ? 1 : 0]);
+            $commerciaux = $stmtComms->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        }
+
         $this->loadView('../views/souscriptions/wizard.php', [
             'sessions' => $sessions,
-            'categories' => $categories
+            'categories' => $categories,
+            'commerciaux' => $commerciaux
         ]);
     }
 
     public function wizardData()
     {
         $this->requirePermission(['COMMERCIAL_ADD_SOUSCRIPTION', 'GESTIONNAIRE_ADD_SOUSCRIPTION']);
-        $sessionCode = $_GET['session_code'] ?? '';
-        $categorieCode = $_GET['categorie_code'] ?? '';
+        $sessionCode = trim($_GET['session_code'] ?? '');
+        $categorieCode = trim($_GET['categorie_code'] ?? '');
+        $search = trim($_GET['search'] ?? ($_GET['q'] ?? ''));
 
-        if (empty($sessionCode)) {
-            $this->json(['status' => 0, 'data' => []]);
+        if (empty($sessionCode) && empty($categorieCode) && empty($search)) {
+            $this->json(['status' => 1, 'data' => []]);
             return;
         }
 
         $etabCode = Context::etablissement();
         $zoneCode = Context::zone();
+        if (empty($zoneCode) && !empty($sessionCode)) {
+            $stmtZ = $this->model->getCon()->prepare("SELECT zone_code FROM sessions WHERE code_session = ? LIMIT 1");
+            $stmtZ->execute([$sessionCode]);
+            $sessZ = $stmtZ->fetchColumn();
+            if (!empty($sessZ)) {
+                $zoneCode = $sessZ;
+            }
+        }
         $anneeCode = Context::annee();
 
         $sql = "
-            SELECT p.*, c.libelle_categorie_pack, s.nombre_jour_session,
+            SELECT p.*, c.libelle_categorie_pack, s.libelle_session, s.nombre_jour_session,
                    (SELECT COUNT(*) FROM pack_articles pa WHERE pa.pack_code = p.code_pack AND pa.etablissement_code = ? AND pa.zone_code = ? AND pa.annee_code = ?) as nombre_articles,
                    (SELECT COUNT(*) FROM pack_souscriptions ps WHERE ps.pack_code = p.code_pack AND ps.etablissement_code = ? AND ps.zone_code = ? AND ps.annee_code = ?) as nombre_souscriptions
             FROM packs p
             LEFT JOIN categorie_packs c ON c.code_categorie_pack = p.categorie_pack_code
             LEFT JOIN sessions s ON s.code_session = p.session_code AND s.etablissement_code = ? AND s.zone_code = ? AND s.annee_code = ?
-            WHERE p.session_code = ? AND p.statut_pack = 'actif'
+            WHERE p.statut_pack = 'actif'
               AND p.etablissement_code = ? AND p.zone_code = ? AND p.annee_code = ?
         ";
         $params = [
             $etabCode, $zoneCode, $anneeCode,
             $etabCode, $zoneCode, $anneeCode,
             $etabCode, $zoneCode, $anneeCode,
-            $sessionCode,
             $etabCode, $zoneCode, $anneeCode
         ];
+
+        if (!empty($sessionCode)) {
+            $sql .= " AND p.session_code = ?";
+            $params[] = $sessionCode;
+        }
 
         if (!empty($categorieCode)) {
             $sql .= " AND p.categorie_pack_code = ?";
             $params[] = $categorieCode;
+        }
+
+        if (!empty($search)) {
+            $sql .= " AND p.libelle_pack LIKE ?";
+            $params[] = '%' . $search . '%';
         }
 
         $sql .= " ORDER BY p.libelle_pack ASC";
@@ -533,6 +915,7 @@ class SouscriptionController extends BaseController
         $emailClient = trim($data['email_client'] ?? '');
         $sexeClient = trim($data['sexe_client'] ?? '');
         $lieuClient = trim($data['lieu_residence_client'] ?? '');
+        $professionClient = trim($data['profession_client'] ?? '');
         $sessionCode = $data['session_code'] ?? '';
         $zoneCode = $data['zone_code'] ?? '';
 
@@ -557,6 +940,9 @@ class SouscriptionController extends BaseController
             $this->error("Erreur d'enregistrement : La zone, l'année d'exercice, l'utilisateur connecté et l'établissement sont obligatoires et ne peuvent pas être null.");
             return;
         }
+
+        // Détermination du commercial de rattachement
+        $targetCommercial = Context::isCommercial() ? $userCode : (!empty($data['commercial_code']) ? trim($data['commercial_code']) : $userCode);
 
         $rawPacks = $data['packs'] ?? '[]';
         $packCodes = is_array($rawPacks) ? $rawPacks : json_decode($rawPacks, true);
@@ -605,6 +991,18 @@ class SouscriptionController extends BaseController
                 $modelClient = new ModelClient();
                 $modelClient->update($updateFields, (int)$existingClient['id_client']);
             }
+
+            // Vérifier si le client existant a déjà une affectation active dans client_commercials, sinon l'initialiser
+            try {
+                $modelCC = new ModelClientCommercial();
+                $activeAssignment = $modelCC->getActiveCommercial($clientCode);
+                if (!$activeAssignment) {
+                    $commToAssign = !empty($existingClient['user_code']) ? $existingClient['user_code'] : $targetCommercial;
+                    $modelCC->assignClient($clientCode, $commToAssign, $userCode, $etabCode, $zoneCode);
+                }
+            } catch (Exception $e) {
+                error_log("[SouscriptionController::wizardSubmit] client_commercials existing check: " . $e->getMessage());
+            }
         } else {
             // NOUVEAU CLIENT : Création d'une fiche client unique
             $clientCode = $this->validator->generateCode('clients', 'code_client', 'CLI-', 8);
@@ -624,7 +1022,7 @@ class SouscriptionController extends BaseController
                 'profession_client' => $professionClient,
                 'statut_client' => 'actif',
                 'created_at_client' => date('Y-m-d H:i:s'),
-                'user_code' => $userCode,
+                'user_code' => $targetCommercial,
                 'etablissement_code' => $etabCode,
                 'zone_code' => $zoneCode
             ];
@@ -632,6 +1030,14 @@ class SouscriptionController extends BaseController
             if (!$modelClient->create($clientData)) {
                 $this->error('Erreur lors de la création de la fiche client.');
                 return;
+            }
+
+            // Attribution officielle dans la table client_commercials
+            try {
+                $modelCC = new ModelClientCommercial();
+                $modelCC->assignClient($clientCode, $targetCommercial, $userCode, $etabCode, $zoneCode);
+            } catch (Exception $e) {
+                error_log("[SouscriptionController::wizardSubmit] client_commercials assignClient error: " . $e->getMessage());
             }
         }
 
@@ -676,7 +1082,7 @@ class SouscriptionController extends BaseController
             'montant_total_cotise' => 0,
             'statut_distribution' => 'En attente',
             'statut_souscription' => 'valide',
-            'user_code' => $userCode,
+            'user_code' => $targetCommercial,
             'etablissement_code' => $etabCode,
             'annee_code' => $anneeCode,
             'created_at_souscription' => date('Y-m-d H:i:s')
@@ -727,7 +1133,13 @@ class SouscriptionController extends BaseController
             $paramsC[] = $etabCode;
         }
         if (Context::isCommercial()) {
-            $sqlClients .= " AND (c.user_code = ? OR EXISTS (SELECT 1 FROM souscriptions sub2 WHERE sub2.client_code = c.code_client AND sub2.user_code = ?))";
+            $sqlClients .= " AND (
+                EXISTS (SELECT 1 FROM client_commercials cc_st WHERE cc_st.client_code = c.code_client AND cc_st.commercial_code = ? AND cc_st.statut_client_commercial = 'actif')
+                OR (
+                    NOT EXISTS (SELECT 1 FROM client_commercials cc_any WHERE cc_any.client_code = c.code_client)
+                    AND c.user_code = ?
+                )
+            )";
             $paramsC[] = Context::user();
             $paramsC[] = Context::user();
         }
@@ -800,7 +1212,13 @@ class SouscriptionController extends BaseController
         }
 
         if (Context::isCommercial()) {
-            $sql .= " AND (c.user_code = ? OR EXISTS (SELECT 1 FROM souscriptions sub2 WHERE sub2.client_code = c.code_client AND sub2.user_code = ?))";
+            $sql .= " AND (
+                EXISTS (SELECT 1 FROM client_commercials cc_st WHERE cc_st.client_code = c.code_client AND cc_st.commercial_code = ? AND cc_st.statut_client_commercial = 'actif')
+                OR (
+                    NOT EXISTS (SELECT 1 FROM client_commercials cc_any WHERE cc_any.client_code = c.code_client)
+                    AND c.user_code = ?
+                )
+            )";
             $params[] = $userCode;
             $params[] = $userCode;
         } elseif (Context::isGestionnaire() && !empty($zoneCode)) {
@@ -889,6 +1307,23 @@ class SouscriptionController extends BaseController
         if (!$clientExist) {
             $this->error('Client introuvable ou non autorisé.');
             return;
+        }
+
+        // Vérification stricte d'appartenance du client pour les commerciaux
+        if (Context::isCommercial()) {
+            $stmtCheckOwn = $db->prepare("
+                SELECT 1 FROM clients c 
+                WHERE c.code_client = ? AND c.etablissement_code = ?
+                  AND (
+                      EXISTS (SELECT 1 FROM client_commercials cc WHERE cc.client_code = c.code_client AND cc.commercial_code = ? AND cc.statut_client_commercial = 'actif')
+                      OR (NOT EXISTS (SELECT 1 FROM client_commercials cc_any WHERE cc_any.client_code = c.code_client) AND c.user_code = ?)
+                  )
+            ");
+            $stmtCheckOwn->execute([$clientCode, $etabCode, $userCode, $userCode]);
+            if (!$stmtCheckOwn->fetchColumn()) {
+                $this->error('Vous ne pouvez souscrire que pour les clients de votre portefeuille actif.');
+                return;
+            }
         }
 
         // 2. Déterminer la zone de la session
