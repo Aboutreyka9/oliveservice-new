@@ -13,7 +13,9 @@ class ModelPack extends BaseModel
             $sql = "
                 SELECT p.*, 
                        c.libelle_categorie_pack,
+                       c.image_categorie_pack,
                        s.libelle_session,
+                       s.image_session,
                        s.nombre_jour_session,
                        s.date_debut_session,
                        s.date_fin_session,

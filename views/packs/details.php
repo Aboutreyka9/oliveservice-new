@@ -11,6 +11,13 @@ $imageName = trim((string)($item['image_pack'] ?? ''));
 $isExternalImage = ($imageName !== '' && preg_match('#^(https?://|/)#i', $imageName));
 $hasImage = ($imageName !== '') && ($isExternalImage || file_exists(__DIR__ . '/../../public/assets/images/packs/' . $imageName));
 $packImageUrl = $isExternalImage ? $imageName : (RACINE . 'public/assets/images/packs/' . $imageName);
+$safeCssBgUrl = function (?string $raw): string {
+    $u = trim((string)$raw);
+    if ($u === '') return '';
+    return str_replace(["'", '"', '(', ')', '\\', "\r", "\n"], ['%27', '%22', '%28', '%29', '', '', ''], $u);
+};
+$catBgUrl = $safeCssBgUrl($item['image_categorie_pack'] ?? '');
+$sessBgUrl = $safeCssBgUrl($item['image_session'] ?? '');
 $creatorName = trim(($item['prenom_user'] ?? '') . ' ' . ($item['nom_user'] ?? ''));
 ?>
 <div class="app-layout">
@@ -119,6 +126,18 @@ $creatorName = trim(($item['prenom_user'] ?? '') . ' ' . ($item['nom_user'] ?? '
               <div style="font-size: 16px; font-weight: 800; color: #0F172A; margin-top: 4px;"><?= htmlspecialchars($libellePack) ?></div>
             </div>
 
+            <?php if ($catBgUrl !== ''): ?>
+            <div style="border-radius: 12px; padding: 14px 16px; min-height: 82px; display: flex; flex-direction: column; justify-content: space-between; background-image: linear-gradient(135deg, rgba(15, 23, 42, 0.82) 0%, rgba(30, 58, 95, 0.52) 100%), url('<?= htmlspecialchars($catBgUrl, ENT_QUOTES) ?>'); background-size: cover; background-position: center; background-repeat: no-repeat; border: 1px solid rgba(30, 58, 95, 0.3); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);">
+              <span style="font-size: 11px; font-weight: 700; color: rgba(255, 255, 255, 0.82); text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 5px;">
+                <i data-lucide="tag" style="width: 12px; height: 12px; color: #34D399;"></i> Catégorie de Pack
+              </span>
+              <div style="margin-top: 8px;">
+                <span style="background: rgba(255, 255, 255, 0.16); backdrop-filter: blur(4px); color: #FFFFFF; padding: 4px 11px; border-radius: 6px; font-weight: 800; font-size: 13px; border: 1px solid rgba(255, 255, 255, 0.28); display: inline-block; text-shadow: 0 1px 2px rgba(0,0,0,0.35);">
+                  <?= htmlspecialchars($item['libelle_categorie_pack'] ?? '-') ?>
+                </span>
+              </div>
+            </div>
+            <?php else: ?>
             <div>
               <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Catégorie de Pack</span>
               <div style="font-size: 15px; font-weight: 700; color: #334155; margin-top: 4px;">
@@ -127,7 +146,19 @@ $creatorName = trim(($item['prenom_user'] ?? '') . ' ' . ($item['nom_user'] ?? '
                 </span>
               </div>
             </div>
+            <?php endif; ?>
 
+            <?php if ($sessBgUrl !== ''): ?>
+            <div style="border-radius: 12px; padding: 14px 16px; min-height: 82px; display: flex; flex-direction: column; justify-content: space-between; background-image: linear-gradient(135deg, rgba(15, 23, 42, 0.82) 0%, rgba(4, 120, 87, 0.52) 100%), url('<?= htmlspecialchars($sessBgUrl, ENT_QUOTES) ?>'); background-size: cover; background-position: center; background-repeat: no-repeat; border: 1px solid rgba(5, 150, 105, 0.3); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.12);">
+              <span style="font-size: 11px; font-weight: 700; color: rgba(255, 255, 255, 0.82); text-transform: uppercase; letter-spacing: 0.5px; display: flex; align-items: center; gap: 5px;">
+                <i data-lucide="clock" style="width: 12px; height: 12px; color: #34D399;"></i> Session Associée
+              </span>
+              <div style="font-size: 15px; font-weight: 800; color: #FFFFFF; margin-top: 8px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; text-shadow: 0 1px 2px rgba(0,0,0,0.35);">
+                <span><?= htmlspecialchars($item['libelle_session'] ?? '-') ?></span>
+                <span style="font-size: 11.5px; color: #ECFDF5; background: rgba(5, 150, 105, 0.55); border: 1px solid rgba(167, 243, 208, 0.45); padding: 2px 8px; border-radius: 12px; font-weight: 700;"><?= $nombreJours ?> jours</span>
+              </div>
+            </div>
+            <?php else: ?>
             <div>
               <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Session Associée</span>
               <div style="font-size: 15px; font-weight: 700; color: #334155; margin-top: 4px;">
@@ -135,6 +166,7 @@ $creatorName = trim(($item['prenom_user'] ?? '') . ' ' . ($item['nom_user'] ?? '
                 <span style="font-size: 12px; color: #64748B; font-weight: 500;">(<?= $nombreJours ?> jours)</span>
               </div>
             </div>
+            <?php endif; ?>
 
             <div>
               <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Zone Commerciale</span>
