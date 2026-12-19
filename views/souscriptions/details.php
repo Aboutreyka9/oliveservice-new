@@ -21,6 +21,12 @@ $joursCotises = (int)($item['nombre_jour_cotise'] ?? 0);
 $joursRestants = max(0, $dureeTotal - $joursCotises);
 $prixCotisationJournaliere = (float)($item['montant_cotisation_journaliere'] ?? ($item['sum_prix_cotisation_pack'] ?? 0));
 $libelleSession = $item['libelle_session'] ?? '-';
+$imageSessionContrat = trim((string)($item['image_session'] ?? ''));
+$resolvePackImgUrl = function (?string $raw): string {
+    $val = trim((string)$raw);
+    if ($val === '') return '';
+    return preg_match('#^(https?://|/)#i', $val) ? $val : (RACINE . 'public/assets/images/packs/' . $val);
+};
 ?>
 <div class="app-layout">
   <?php require_once __DIR__ . '/../../public/inc/sidbar.php'; ?>
@@ -189,20 +195,34 @@ $libelleSession = $item['libelle_session'] ?? '-';
       <!-- CARTE 1 : DETAIL DES PACKS SOUSCRITS -->
       <?php 
       $packsToDisplay = !empty($allPacks) ? $allPacks : (!empty($packSouscrit) ? [$packSouscrit] : []);
+      if ($imageSessionContrat === '' && !empty($packsToDisplay[0]['image_session'])) {
+          $imageSessionContrat = trim((string)$packsToDisplay[0]['image_session']);
+      }
       ?>
       <div class="card" style="background: #FFFFFF; border-radius: 12px; padding: 24px; border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 24px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #F1F5F9;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #F1F5F9;">
           <h3 style="font-size: 15px; font-weight: 800; color: #1E3A5F; margin: 0; display: flex; align-items: center; gap: 8px;">
             <i data-lucide="package" style="width: 18px; height: 18px; color: #1E3A5F;"></i> Packs souscrits dans ce contrat
           </h3>
-          <span style="background: #EFF6FF; color: #1D4ED8; font-weight: 800; font-size: 12px; padding: 4px 12px; border-radius: 20px; border: 1px solid #BFDBFE;">
-            <?= count($packsToDisplay) ?> Pack<?= count($packsToDisplay) > 1 ? 's' : '' ?>
-          </span>
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <?php if ($libelleSession !== '-' && $libelleSession !== ''): ?>
+              <span style="display: inline-flex; align-items: center; gap: 7px; background: #F0FDF4; color: #065F46; font-weight: 800; font-size: 12px; padding: 4px 12px 4px <?= $imageSessionContrat !== '' ? '5px' : '12px' ?>; border-radius: 20px; border: 1px solid #A7F3D0;">
+                <?php if ($imageSessionContrat !== ''): ?>
+                  <button type="button" class="btn-preview-sub-image" data-url="<?= htmlspecialchars($imageSessionContrat) ?>" data-title="Session : <?= htmlspecialchars($libelleSession) ?>" title="Cliquer pour agrandir le visuel de la session" style="width: 24px; height: 24px; padding: 0; border-radius: 50%; overflow: hidden; border: 1.5px solid #059669; background: #FFF; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                    <img src="<?= htmlspecialchars($imageSessionContrat) ?>" alt="<?= htmlspecialchars($libelleSession) ?>" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.parentNode.style.display='none';">
+                  </button>
+                <?php else: ?>
+                  <i data-lucide="clock" style="width: 13px; height: 13px; color: #059669;"></i>
+                <?php endif; ?>
+                Session : <?= htmlspecialchars($libelleSession) ?>
+              </span>
+            <?php endif; ?>
+            <span style="background: #EFF6FF; color: #1D4ED8; font-weight: 800; font-size: 12px; padding: 4px 12px; border-radius: 20px; border: 1px solid #BFDBFE;">
+              <?= count($packsToDisplay) ?> Pack<?= count($packsToDisplay) > 1 ? 's' : '' ?>
+            </span>
+          </div>
         </div>
 
-        <?php 
-        $packsToDisplay = !empty($allPacks) ? $allPacks : (!empty($packSouscrit) ? [$packSouscrit] : []);
-        ?>
         <?php if (empty($packsToDisplay)): ?>
           <p style="color: #94A3B8; font-style: italic; text-align: center; padding: 20px 0;">Aucun pack associé à cette souscription.</p>
         <?php else: ?>
@@ -210,6 +230,7 @@ $libelleSession = $item['libelle_session'] ?? '-';
             <table class="table" style="width: 100%; border-collapse: collapse; font-size: 14px;">
               <thead>
                 <tr style="background: #F8FAFC; text-align: left; color: #64748B;">
+                  <th style="padding: 10px 12px; width: 68px; text-align: center;">Visuel</th>
                   <th style="padding: 10px 12px;">Pack</th>
                   <th style="padding: 10px 12px;">Catégorie</th>
                   <th style="padding: 10px 12px; text-align: right;">Montant/Jour</th>
@@ -222,20 +243,47 @@ $libelleSession = $item['libelle_session'] ?? '-';
                   $cotisP = (float)($p['prix_cotisation_pack'] ?? 0);
                   $dureeP = (int)($p['nombre_jour_session'] ?? $dureeTotal);
                   $totalP = $cotisP * $dureeP;
+                  $pImgUrl = $resolvePackImgUrl($p['image_pack'] ?? '');
+                  $catImgUrl = trim((string)($p['image_categorie_pack'] ?? ''));
+                  $pTitle = ($p['libelle_pack'] ?? 'Pack') . (!empty($p['code_pack']) ? ' (' . $p['code_pack'] . ')' : '');
+                  $catTitle = $p['libelle_categorie_pack'] ?? 'Général';
                 ?>
                   <tr style="border-bottom: 1px solid #F1F5F9;">
-                    <td style="padding: 12px; font-weight: 800; color: #0F172A; display: flex; align-items: center; gap: 8px;">
-                      <i data-lucide="package-check" style="width: 16px; height: 16px; color: #1E3A5F;"></i>
-                      <?= htmlspecialchars($p['libelle_pack'] ?? 'Pack') ?>
+                    <td style="padding: 10px 12px; text-align: center; vertical-align: middle;">
+                      <?php if ($pImgUrl !== ''): ?>
+                        <button type="button" class="btn-preview-sub-image" data-url="<?= htmlspecialchars($pImgUrl) ?>" data-title="<?= htmlspecialchars($pTitle) ?>" title="Cliquer pour agrandir l'image du pack" style="width: 44px; height: 44px; padding: 0; margin: 0 auto; border-radius: 8px; overflow: hidden; border: 1.5px solid #CBD5E1; background: #F8FAFC; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 3px rgba(15,23,42,0.08);">
+                          <img src="<?= htmlspecialchars($pImgUrl) ?>" alt="<?= htmlspecialchars($pTitle) ?>" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.style.display='none'; this.parentNode.style.cursor='default'; this.parentNode.classList.remove('btn-preview-sub-image'); this.parentNode.innerHTML='<span style=&quot;font-size:10px;font-weight:700;color:#94A3B8;&quot;>N/A</span>';">
+                        </button>
+                      <?php else: ?>
+                        <div style="width: 44px; height: 44px; margin: 0 auto; border-radius: 8px; background: #F8FAFC; border: 1px solid #E2E8F0; display: flex; align-items: center; justify-content: center; color: #94A3B8;" title="Aucune image">
+                          <i data-lucide="image" style="width: 17px; height: 17px;"></i>
+                        </div>
+                      <?php endif; ?>
                     </td>
-                    <td style="padding: 12px;">
-                      <span style="font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; background: #1E3A5F; color: #FFF;">
-                        <?= htmlspecialchars($p['libelle_categorie_pack'] ?? 'Général') ?>
-                      </span>
+                    <td style="padding: 12px; vertical-align: middle;">
+                      <div style="font-weight: 800; color: #0F172A; display: flex; align-items: center; gap: 8px;">
+                        <i data-lucide="package-check" style="width: 16px; height: 16px; color: #1E3A5F; flex-shrink: 0;"></i>
+                        <span><?= htmlspecialchars($p['libelle_pack'] ?? 'Pack') ?></span>
+                      </div>
+                      <?php if (!empty($p['code_pack'])): ?>
+                        <div style="font-size: 11px; color: #64748B; font-family: monospace; font-weight: 700; margin-top: 2px; padding-left: 24px;"><?= htmlspecialchars($p['code_pack']) ?></div>
+                      <?php endif; ?>
                     </td>
-                    <td style="padding: 12px; text-align: right; font-weight: 700; color: #2563EB;"><?= number_format($cotisP, 0, ',', ' ') ?> FCFA</td>
-                    <td style="padding: 12px; text-align: center; font-weight: 600; color: #475569;"><?= $dureeP ?> jours</td>
-                    <td style="padding: 12px; text-align: right; font-weight: 800; color: #15803D;"><?= number_format($totalP, 0, ',', ' ') ?> FCFA</td>
+                    <td style="padding: 12px; vertical-align: middle;">
+                      <?php if ($catImgUrl !== ''): ?>
+                        <button type="button" class="btn-preview-sub-image" data-url="<?= htmlspecialchars($catImgUrl) ?>" data-title="Catégorie : <?= htmlspecialchars($catTitle) ?>" title="Cliquer pour agrandir le visuel de la catégorie" style="display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; padding: 3px 11px 3px 4px; border-radius: 20px; background: #1E3A5F; color: #FFF; border: none; cursor: pointer;">
+                          <img src="<?= htmlspecialchars($catImgUrl) ?>" alt="<?= htmlspecialchars($catTitle) ?>" style="width: 20px; height: 20px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(255,255,255,0.5); flex-shrink: 0;" onerror="this.style.display='none';">
+                          <span><?= htmlspecialchars($catTitle) ?></span>
+                        </button>
+                      <?php else: ?>
+                        <span style="font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: #1E3A5F; color: #FFF; display: inline-block;">
+                          <?= htmlspecialchars($catTitle) ?>
+                        </span>
+                      <?php endif; ?>
+                    </td>
+                    <td style="padding: 12px; text-align: right; vertical-align: middle; font-weight: 700; color: #2563EB;"><?= number_format($cotisP, 0, ',', ' ') ?> FCFA</td>
+                    <td style="padding: 12px; text-align: center; vertical-align: middle; font-weight: 600; color: #475569;"><?= $dureeP ?> jours</td>
+                    <td style="padding: 12px; text-align: right; vertical-align: middle; font-weight: 800; color: #15803D;"><?= number_format($totalP, 0, ',', ' ') ?> FCFA</td>
                   </tr>
                 <?php endforeach; ?>
               </tbody>
@@ -574,6 +622,37 @@ $libelleSession = $item['libelle_session'] ?? '-';
   </div>
 </div>
 
+<!-- MODALE D'AFFICHAGE DES VISUELS (PACK / CATÉGORIE / SESSION) -->
+<div class="modal-overlay" id="modalPreviewSouscriptionImg" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(5px); padding: 16px; box-sizing: border-box;">
+  <div class="modal" style="max-width: 680px; width: 100%; max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: #FFFFFF; border-radius: 16px; box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.35); overflow: hidden; border: 1px solid #E2E8F0; margin: auto;">
+    <div class="modal-header" style="flex-shrink: 0; background: linear-gradient(135deg, #1E3A5F 0%, #0F172A 100%); color: #FFFFFF; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+      <h3 class="modal-title" style="font-weight: 800; font-size: 15px; margin: 0; color: #FFFFFF; display: flex; align-items: center; gap: 10px; min-width: 0;">
+        <i data-lucide="image" style="width: 19px; height: 19px; color: #10B981; flex-shrink: 0;"></i>
+        <span id="modalSouscriptionImgTitle" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Visuel</span>
+      </h3>
+      <button type="button" class="close-sub-img-modal" style="background: rgba(255,255,255,0.14); border: none; color: #FFFFFF; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;" title="Fermer">
+        <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+      </button>
+    </div>
+
+    <div class="modal-body" style="padding: 20px; background: #F8FAFC; display: flex; align-items: center; justify-content: center; min-height: 220px; overflow: auto;">
+      <img id="modalSouscriptionImgFull" src="" alt="Visuel" style="max-width: 100%; max-height: 70vh; border-radius: 12px; object-fit: contain; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12); display: block;">
+      <div id="modalSouscriptionImgError" style="display: none; text-align: center; padding: 28px 16px; color: #B91C1C;">
+        <p style="margin: 0; font-weight: 700; font-size: 14px;">Impossible d'afficher l'image depuis ce lien.</p>
+      </div>
+    </div>
+
+    <div class="modal-footer" style="padding: 14px 22px; background: #FFFFFF; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <a id="modalSouscriptionImgExternal" href="#" target="_blank" rel="noopener noreferrer" style="font-size: 13px; font-weight: 700; color: #1E3A5F; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+        <i data-lucide="external-link" style="width: 15px; height: 15px;"></i> Ouvrir le lien original
+      </a>
+      <button type="button" class="btn close-sub-img-modal" style="background: #F1F5F9; color: #334155; font-weight: 700; border-radius: 8px; padding: 8px 18px; border: 1px solid #CBD5E1; cursor: pointer; font-size: 13px;">
+        Fermer
+      </button>
+    </div>
+  </div>
+</div>
+
 <script>
 const PRIX_COTISATION  = <?= $prixCotisationJournaliere ?>;
 const MONTANT_RESTANT  = <?= $soldeRestant ?>;
@@ -877,6 +956,51 @@ $(document).ready(function() {
 
     $('#btnConfirmReconduireOnly').on('click', function() {
         executeReconduction($(this), false);
+    });
+
+    // Modale d'aperçu des visuels (Pack, Catégorie, Session)
+    const $modalSubImg = $('#modalPreviewSouscriptionImg');
+    const $fullSubImg = $('#modalSouscriptionImgFull');
+    const $errSubImg = $('#modalSouscriptionImgError');
+
+    $fullSubImg.on('load', function() {
+        $errSubImg.hide();
+        $fullSubImg.show();
+    }).on('error', function() {
+        if ($fullSubImg.attr('src')) {
+            $fullSubImg.hide();
+            $errSubImg.show();
+        }
+    });
+
+    function closeSubImgModal() {
+        $modalSubImg.fadeOut(150, function() {
+            $fullSubImg.attr('src', '');
+        });
+    }
+
+    $(document).on('click', '.btn-preview-sub-image', function(e) {
+        e.preventDefault();
+        const url = $(this).attr('data-url');
+        const title = $(this).attr('data-title') || 'Visuel';
+        if (!url) return;
+
+        $('#modalSouscriptionImgTitle').text(title);
+        $('#modalSouscriptionImgExternal').attr('href', url);
+        $errSubImg.hide();
+        $fullSubImg.show().attr('src', url);
+        $modalSubImg.css('display', 'flex').hide().fadeIn(150);
+        if (window.lucide) lucide.createIcons();
+    });
+
+    $(document).on('click', '.close-sub-img-modal', closeSubImgModal);
+    $modalSubImg.on('click', function(e) {
+        if (e.target === this) closeSubImgModal();
+    });
+    $(document).on('keydown', function(e) {
+        if (e.key === 'Escape' && $modalSubImg.is(':visible')) {
+            closeSubImgModal();
+        }
     });
 });
 </script>

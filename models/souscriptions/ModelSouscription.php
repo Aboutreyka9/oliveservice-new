@@ -82,10 +82,14 @@ class ModelSouscription extends BaseModel
     {
         try {
             $sql = "
-                SELECT ps.*, p.libelle_pack, p.prix_cotisation_pack,
+                SELECT ps.*, p.code_pack, p.libelle_pack, p.prix_cotisation_pack, p.image_pack,
+                       cp.libelle_categorie_pack, cp.image_categorie_pack,
+                       sess.libelle_session, sess.image_session, sess.nombre_jour_session,
                        (SELECT COUNT(*) FROM pack_articles pa WHERE pa.pack_code = p.code_pack) as nombre_articles
                 FROM pack_souscriptions ps
                 LEFT JOIN packs p ON p.code_pack = ps.pack_code
+                LEFT JOIN categorie_packs cp ON cp.code_categorie_pack = p.categorie_pack_code
+                LEFT JOIN sessions sess ON sess.code_session = p.session_code
                 WHERE ps.souscription_code = ?
                 LIMIT 1
             ";
@@ -106,6 +110,7 @@ class ModelSouscription extends BaseModel
                        c.nom_client, c.telephone_client, c.sexe_client, c.lieu_residence_client, c.email_client, c.profession_client,
                        z.libelle_zone,
                        sess.libelle_session,
+                       sess.image_session,
                        sess.nombre_jour_session,
                        (SELECT GROUP_CONCAT(DISTINCT p2.libelle_pack SEPARATOR ', ') FROM pack_souscriptions ps2 JOIN packs p2 ON p2.code_pack = ps2.pack_code WHERE ps2.souscription_code = s.code_souscription) as libelle_pack,
                        (SELECT COALESCE(SUM(p2.prix_cotisation_pack), 0) FROM pack_souscriptions ps2 JOIN packs p2 ON p2.code_pack = ps2.pack_code WHERE ps2.souscription_code = s.code_souscription) as sum_prix_cotisation_pack,
@@ -137,9 +142,12 @@ class ModelSouscription extends BaseModel
     {
         try {
             $sql = "
-                SELECT p.code_pack, p.libelle_pack, p.prix_cotisation_pack, 
+                SELECT p.code_pack, p.libelle_pack, p.prix_cotisation_pack, p.image_pack,
                        (SELECT COUNT(*) FROM pack_articles pa WHERE pa.pack_code = p.code_pack) as nombre_articles,
-                       cp.libelle_categorie_pack, 
+                       cp.libelle_categorie_pack,
+                       cp.image_categorie_pack,
+                       COALESCE(sess.libelle_session, sess_sub.libelle_session) as libelle_session,
+                       COALESCE(sess.image_session, sess_sub.image_session) as image_session,
                        COALESCE(sess.nombre_jour_session, sess_sub.nombre_jour_session, 0) as nombre_jour_session
                 FROM pack_souscriptions ps
                 JOIN packs p ON p.code_pack = ps.pack_code
