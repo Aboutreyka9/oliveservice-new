@@ -154,6 +154,42 @@ class NotificationService
     }
 
     /**
+     * Notification au commercial lors du retrait / de la distribution des packs d'un de ses clients
+     */
+    public static function notifyDistributionPack(array $params): ?string
+    {
+        $commercialCode = $params['commercial_code'] ?? null;
+        if (empty($commercialCode)) {
+            return null;
+        }
+        $clientNom = !empty($params['client_nom']) ? $params['client_nom'] : 'Votre client';
+        $sousCode = $params['souscription_code'] ?? '';
+        $distCode = $params['code_distribution'] ?? '';
+        $nbPacks = (int)($params['nb_packs'] ?? 0);
+        $etabCode = $params['etablissement_code'] ?? '';
+        $zoneCode = $params['zone_code'] ?? null;
+        $anneeCode = $params['annee_code'] ?? null;
+
+        $packsTxt = $nbPacks > 1 ? "{$nbPacks} packs" : ($nbPacks === 1 ? "1 pack" : "son pack");
+        $refLabel = !empty($sousCode) ? " ({$sousCode})" : '';
+
+        return self::send([
+            'user_code'            => $commercialCode,
+            'role_target'          => null,
+            'type_notification'    => 'distribution',
+            'titre_notification'   => 'Retrait de pack effectué 📦',
+            'message_notification' => "{$clientNom} a retiré {$packsTxt}{$refLabel} — Réf. {$distCode}.",
+            'reference_code'       => $distCode ?: $sousCode,
+            'url_notification'     => RACINE . 'distribution/list',
+            'lu_notification'      => 0,
+            'statut_notification'  => 'actif',
+            'etablissement_code'   => $etabCode,
+            'zone_code'            => $zoneCode,
+            'annee_code'           => $anneeCode
+        ]);
+    }
+
+    /**
      * Notification d'alerte système lorsqu'aucune année d'activité n'est configurée ou active
      */
     public static function notifyAnneeNonActive(array $params = []): ?string

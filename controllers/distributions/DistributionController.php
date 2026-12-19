@@ -161,6 +161,29 @@ class DistributionController extends BaseController
         }
 
         if ($this->model->createDistributionWithPacks($distributionData, $packsItems)) {
+            // Notifier le commercial propriétaire de la souscription du retrait de pack
+            try {
+                if (!empty($sous['user_code'])) {
+                    require_once __DIR__ . '/../../core/NotificationService.php';
+                    $stmtCli = $db->prepare("SELECT nom_client FROM clients WHERE code_client = ? LIMIT 1");
+                    $stmtCli->execute([$sous['client_code']]);
+                    $clientNom = $stmtCli->fetchColumn() ?: 'Votre client';
+
+                    NotificationService::notifyDistributionPack([
+                        'commercial_code'    => $sous['user_code'],
+                        'client_nom'         => $clientNom,
+                        'souscription_code'  => $souscriptionCode,
+                        'code_distribution'  => $codeDistribution,
+                        'nb_packs'           => count($packsItems),
+                        'etablissement_code' => $etabCode,
+                        'zone_code'          => $sous['zone_code'] ?? $zoneCode,
+                        'annee_code'         => $anneeCode,
+                    ]);
+                }
+            } catch (\Throwable $e) {
+                error_log('Notification distribution error: ' . $e->getMessage());
+            }
+
             $this->success("Distribution enregistrée avec succès ({$codeDistribution}) !", [
                 'code_distribution' => $codeDistribution,
                 'redirect' => RACINE . 'distribution/list'
