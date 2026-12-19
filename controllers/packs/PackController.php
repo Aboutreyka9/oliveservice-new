@@ -30,6 +30,153 @@ class PackController extends BaseController
         return $url;
     }
 
+    /**
+     * Valide (extension, MIME, taille brute <= 2 Mo) et optimise une image uploadée au format WebP
+     */
+    private function optimizeUploadedImageToWebp(array $file, ?string $oldImage = null): string|false
+    {
+        $errCode = $file['error'] ?? UPLOAD_ERR_NO_FILE;
+        if ($errCode === UPLOAD_ERR_INI_SIZE || $errCode === UPLOAD_ERR_FORM_SIZE) {
+            $this->error("L'image brute dépasse la taille maximale autorisée (2 Mo maximum).");
+            return false;
+        }
+        if ($errCode !== UPLOAD_ERR_OK || empty($file['tmp_name']) || !is_uploaded_file($file['tmp_name'])) {
+            $this->error("Erreur lors du téléversement du fichier image.");
+            return false;
+        }
+
+        $maxBytes = 2 * 1024 * 1024; // 2 Mo
+        $rawSize = (int)($file['size'] ?? 0);
+        if ($rawSize <= 0 || $rawSize > $maxBytes) {
+            $this->error("La taille de l'image brute doit être comprise entre 1 octet et 2 Mo maximum.");
+            return false;
+        }
+
+        $ext = strtolower(pathinfo((string)($file['name'] ?? ''), PATHINFO_EXTENSION));
+        $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'gif'];
+        if (!in_array($ext, $allowedExts, true)) {
+            $this->error("Extension non autorisée (.{$ext}). Formats acceptés : JPG, JPEG, PNG, WEBP, GIF.");
+            return false;
+        }
+
+        $tmpPath = $file['tmp_name'];
+        $mime = '';
+        if (function_exists('finfo_open')) {
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $mime = (string)finfo_file($finfo, $tmpPath);
+                finfo_close($finfo);
+            }
+        }
+        $allowedMimes = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+        if ($mime !== '' && !in_array($mime, $allowedMimes, true)) {
+            $this->error("Le fichier envoyé n'est pas une image valide ({$mime}).");
+            return false;
+        }
+
+        $imgInfo = @getimagesize($tmpPath);
+        if ($imgInfo === false || empty($imgInfo[0]) || empty($imgInfo[1])) {
+            $this->error("Impossible de lire les dimensions de l'image téléchargée.");
+            return false;
+        }
+
+        $srcWidth = (int)$imgInfo[0];
+        $srcHeight = (int)$imgInfo[1];
+        if ($srcWidth > 8000 || $srcHeight > 8000) {
+            $this->error("Les dimensions de l'image sont trop élevées (8000x8000 px max).");
+            return false;
+        }
+
+        if (!extension_loaded('gd') || !function_exists('imagewebp')) {
+            $this->error("L'extension PHP GD avec support WebP est requise pour optimiser l'image.");
+            return false;
+        }
+
+        $srcImg = match ($imgInfo['mime'] ?? $mime) {
+            'image/jpeg' => @imagecreatefromjpeg($tmpPath),
+            'image/png' => @imagecreatefrompng($tmpPath),
+            'image/webp' => @imagecreatefromwebp($tmpPath),
+            'image/gif' => @imagecreatefromgif($tmpPath),
+            default => false,
+        };
+
+        if (!$srcImg) {
+            $this->error("Le fichier image est corrompu ou illisible.");
+            return false;
+        }
+
+        // Correction d'orientation EXIF pour les photos JPEG
+        if (($imgInfo['mime'] ?? $mime) === 'image/jpeg' && function_exists('exif_read_data')) {
+            $exif = @exif_read_data($tmpPath);
+            if (!empty($exif['Orientation'])) {
+                $angle = match ((int)$exif['Orientation']) {
+                    3 => 180,
+                    6 => -90,
+                    8 => 90,
+                    default => 0,
+                };
+                if ($angle !== 0 && function_exists('imagerotate')) {
+                    $rotated = @imagerotate($srcImg, $angle, 0);
+                    if ($rotated) {
+                        imagedestroy($srcImg);
+                        $srcImg = $rotated;
+                        $srcWidth = imagesx($srcImg);
+                        $srcHeight = imagesy($srcImg);
+                    }
+                }
+            }
+        }
+
+        // Redimensionnement proportionnel si l'image dépasse 1200 px
+        $maxDim = 1200;
+        $dstWidth = $srcWidth;
+        $dstHeight = $srcHeight;
+        if ($srcWidth > $maxDim || $srcHeight > $maxDim) {
+            $ratio = min($maxDim / $srcWidth, $maxDim / $srcHeight);
+            $dstWidth = max(1, (int)round($srcWidth * $ratio));
+            $dstHeight = max(1, (int)round($srcHeight * $ratio));
+        }
+
+        $dstImg = imagecreatetruecolor($dstWidth, $dstHeight);
+        imagealphablending($dstImg, false);
+        imagesavealpha($dstImg, true);
+        $transparent = imagecolorallocatealpha($dstImg, 0, 0, 0, 127);
+        imagefilledrectangle($dstImg, 0, 0, $dstWidth, $dstHeight, $transparent);
+
+        if (function_exists('imagepalettetotruecolor') && !imageistruecolor($srcImg)) {
+            @imagepalettetotruecolor($srcImg);
+        }
+
+        imagecopyresampled($dstImg, $srcImg, 0, 0, 0, 0, $dstWidth, $dstHeight, $srcWidth, $srcHeight);
+
+        $uploadDir = __DIR__ . '/../../public/assets/images/packs/';
+        if (!is_dir($uploadDir)) {
+            @mkdir($uploadDir, 0775, true);
+        }
+
+        $filename = 'pack_' . time() . '_' . bin2hex(random_bytes(4)) . '.webp';
+        $destPath = $uploadDir . $filename;
+        $saved = @imagewebp($dstImg, $destPath, 82);
+
+        imagedestroy($srcImg);
+        imagedestroy($dstImg);
+
+        if (!$saved || !file_exists($destPath)) {
+            $this->error("Échec lors de l'enregistrement de l'image optimisée au format WebP.");
+            return false;
+        }
+
+        // Supprimer l'ancien fichier local remplacé s'il existe
+        if (!empty($oldImage) && !preg_match('#^(https?://|/)#i', $oldImage)) {
+            $oldPath = $uploadDir . basename($oldImage);
+            if (is_file($oldPath)) {
+                @unlink($oldPath);
+            }
+        }
+
+        return $filename;
+    }
+
     public function getStats(): array
     {
         $etabCode = Context::etablissement();
@@ -202,11 +349,24 @@ class PackController extends BaseController
             unset($data['montant_pack']);
         }
 
-        $cleanImage = $this->sanitizeImageUrl($data['image_pack'] ?? null);
-        if ($cleanImage === false) {
-            return;
+        $imageMode = trim((string)($data['image_mode'] ?? ''));
+        $hasUploadedFile = isset($_FILES['image_pack_file']) && ($_FILES['image_pack_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+
+        if ($hasUploadedFile) {
+            $webpFilename = $this->optimizeUploadedImageToWebp($_FILES['image_pack_file']);
+            if ($webpFilename === false) {
+                return;
+            }
+            $data['image_pack'] = $webpFilename;
+        } elseif ($imageMode === 'file') {
+            $data['image_pack'] = null;
+        } else {
+            $cleanImage = $this->sanitizeImageUrl($data['image_pack'] ?? null);
+            if ($cleanImage === false) {
+                return;
+            }
+            $data['image_pack'] = $cleanImage;
         }
-        $data['image_pack'] = $cleanImage;
 
         $cols = $this->model->getCon()->query("DESCRIBE packs")->fetchAll(PDO::FETCH_COLUMN);
         if (in_array('user_code', $cols)) $data['user_code'] = $userCode;
@@ -256,7 +416,28 @@ class PackController extends BaseController
             unset($data['montant_pack']);
         }
 
-        if (array_key_exists('image_pack', $data)) {
+        $imageMode = trim((string)($data['image_mode'] ?? ''));
+        $removeImage = !empty($data['remove_image_pack']) && (string)$data['remove_image_pack'] === '1';
+        $hasUploadedFile = isset($_FILES['image_pack_file']) && ($_FILES['image_pack_file']['error'] ?? UPLOAD_ERR_NO_FILE) !== UPLOAD_ERR_NO_FILE;
+
+        if ($hasUploadedFile) {
+            $webpFilename = $this->optimizeUploadedImageToWebp($_FILES['image_pack_file'], $pack['image_pack'] ?? null);
+            if ($webpFilename === false) {
+                return;
+            }
+            $data['image_pack'] = $webpFilename;
+        } elseif ($removeImage) {
+            if (!empty($pack['image_pack']) && !preg_match('#^(https?://|/)#i', (string)$pack['image_pack'])) {
+                $oldPath = __DIR__ . '/../../public/assets/images/packs/' . basename((string)$pack['image_pack']);
+                if (is_file($oldPath)) {
+                    @unlink($oldPath);
+                }
+            }
+            $data['image_pack'] = null;
+        } elseif ($imageMode === 'file') {
+            // Aucun nouveau fichier uploadé et pas de suppression demandée : conserver l'image existante
+            unset($data['image_pack']);
+        } elseif (array_key_exists('image_pack', $data)) {
             $cleanImage = $this->sanitizeImageUrl($data['image_pack']);
             if ($cleanImage === false) {
                 return;

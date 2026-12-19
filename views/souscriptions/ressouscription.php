@@ -266,6 +266,37 @@
   </main>
 </div>
 
+<!-- MODALE D'AGRANDISSEMENT DU VISUEL DU PACK -->
+<div class="modal-overlay" id="modalRessouscriptionPackImage" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(5px); padding: 16px; box-sizing: border-box;">
+  <div class="modal" style="max-width: 680px; width: 100%; max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: #FFFFFF; border-radius: 16px; box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.35); overflow: hidden; border: 1px solid #E2E8F0; margin: auto;">
+    <div class="modal-header" style="flex-shrink: 0; background: linear-gradient(135deg, #1E3A5F 0%, #0F172A 100%); color: #FFFFFF; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+      <h3 class="modal-title" style="font-weight: 800; font-size: 15px; margin: 0; color: #FFFFFF; display: flex; align-items: center; gap: 10px; min-width: 0;">
+        <i data-lucide="image" style="width: 19px; height: 19px; color: #10B981; flex-shrink: 0;"></i>
+        <span id="modalRessouscriptionPackImageTitle" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Visuel du Pack</span>
+      </h3>
+      <button type="button" class="close-ressouscription-pack-image-modal" style="background: rgba(255,255,255,0.14); border: none; color: #FFFFFF; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;" title="Fermer">
+        <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+      </button>
+    </div>
+
+    <div class="modal-body" style="padding: 20px; background: #F8FAFC; display: flex; align-items: center; justify-content: center; min-height: 220px; overflow: auto;">
+      <img id="modalRessouscriptionPackImageFull" src="" alt="Visuel Pack" style="max-width: 100%; max-height: 70vh; border-radius: 12px; object-fit: contain; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12); display: block;">
+      <div id="modalRessouscriptionPackImageError" style="display: none; text-align: center; padding: 28px 16px; color: #B91C1C;">
+        <p style="margin: 0; font-weight: 700; font-size: 14px;">Impossible d'afficher l'image depuis ce lien.</p>
+      </div>
+    </div>
+
+    <div class="modal-footer" style="padding: 14px 22px; background: #FFFFFF; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <a id="modalRessouscriptionPackImageExternal" href="#" target="_blank" rel="noopener noreferrer" style="font-size: 13px; font-weight: 700; color: #1E3A5F; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+        <i data-lucide="external-link" style="width: 15px; height: 15px;"></i> Ouvrir le lien original
+      </a>
+      <button type="button" class="btn close-ressouscription-pack-image-modal" style="background: #F1F5F9; color: #334155; font-weight: 700; border-radius: 8px; padding: 8px 18px; border: 1px solid #CBD5E1; cursor: pointer; font-size: 13px;">
+        Fermer
+      </button>
+    </div>
+  </div>
+</div>
+
 <!-- STYLES ADDITIONNELS -->
 <style>
 @keyframes spin {
@@ -328,7 +359,93 @@ function getCategoryBadgeStyle(catCode) {
   return palettes[Math.abs(hash) % palettes.length];
 }
 
-function loadAvailablePacks() {
+function buildRessouscriptionPackCardHtml(pack, sessionCode) {
+  var isSelected = selectedPacks.indexOf(pack.code_pack) !== -1;
+  var badgeStyle = getCategoryBadgeStyle(pack.categorie_pack_code);
+
+  var rawPackImg = pack.image_pack ? String(pack.image_pack).trim() : '';
+  var packImgSrc = rawPackImg
+    ? ((/^https?:\/\//i.test(rawPackImg) || rawPackImg.charAt(0) === '/') ? rawPackImg : '<?= RACINE ?>public/assets/images/packs/' + rawPackImg)
+    : '';
+  var hasBgImg = packImgSrc !== '';
+  var safeCssUrl = hasBgImg
+    ? packImgSrc.replace(/['"()\\\r\n]/g, function(c) { return '%' + c.charCodeAt(0).toString(16); })
+    : '';
+  var safeAttrUrl = hasBgImg ? $('<div>').text(packImgSrc).html() : '';
+  var safePackTitle = $('<div>').text((pack.libelle_pack || 'Pack') + (pack.libelle_categorie_pack ? ' — ' + pack.libelle_categorie_pack : '')).html();
+
+  var cardStyle = '';
+  if (hasBgImg) {
+    var overlay = isSelected
+      ? 'linear-gradient(180deg, rgba(6, 78, 59, 0.76) 0%, rgba(15, 23, 42, 0.44) 45%, rgba(15, 23, 42, 0.88) 100%)'
+      : 'linear-gradient(180deg, rgba(15, 23, 42, 0.70) 0%, rgba(15, 23, 42, 0.38) 45%, rgba(15, 23, 42, 0.86) 100%)';
+    var bgBorder = isSelected ? '2.5px solid #10B981' : '2px solid rgba(30, 58, 95, 0.25)';
+    var bgShadow = isSelected
+      ? '0 0 0 3px rgba(16, 185, 129, 0.28), 0 10px 24px rgba(15, 23, 42, 0.24)'
+      : '0 6px 16px rgba(15, 23, 42, 0.14)';
+    cardStyle = 'background-image: ' + overlay + ', url(\'' + safeCssUrl + '\'); background-size: cover; background-position: center; background-repeat: no-repeat; border: ' + bgBorder + '; box-shadow: ' + bgShadow + ';';
+  } else {
+    var borderCol = isSelected ? '#059669' : '#E2E8F0';
+    var cardBg = isSelected ? '#F0FDF4' : '#FFFFFF';
+    var shadow = isSelected ? '0 6px 18px rgba(5, 150, 105, 0.16)' : '0 2px 6px rgba(0,0,0,0.03)';
+    cardStyle = 'background: ' + cardBg + '; border: 2px solid ' + borderCol + '; box-shadow: ' + shadow + ';';
+  }
+
+  var titleColor = hasBgImg ? '#FFFFFF' : '#0F172A';
+  var titleShadow = hasBgImg ? 'text-shadow: 0 1px 3px rgba(0,0,0,0.45);' : '';
+  var catPillStyle = hasBgImg
+    ? 'background: rgba(255, 255, 255, 0.18); backdrop-filter: blur(6px); color: #FFFFFF; border: 1px solid rgba(255, 255, 255, 0.32);'
+    : ('background: ' + badgeStyle.bg + '; color: ' + badgeStyle.text + '; border: 1px solid ' + badgeStyle.border + ';');
+  var sessPillStyle = hasBgImg
+    ? 'background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(6px); color: #E2E8F0; border: 1px solid rgba(255, 255, 255, 0.22);'
+    : 'background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1;';
+  var sessionBadge = (!sessionCode && pack.libelle_session)
+    ? '<span style="display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 12px; margin-top: 4px; ' + sessPillStyle + '"><i data-lucide="calendar" style="width: 11px; height: 11px; display: inline; vertical-align: middle;"></i> ' + pack.libelle_session + '</span>'
+    : '';
+
+  var prixCotis = parseFloat(pack.prix_cotisation_pack || 0);
+  var duree = parseInt(pack.nombre_jour_session || 0);
+  var totalPack = prixCotis * duree;
+
+  var statsBoxStyle = hasBgImg
+    ? 'background: rgba(15, 23, 42, 0.44); backdrop-filter: blur(8px); color: #F1F5F9; border: 1px solid rgba(255, 255, 255, 0.18);'
+    : ('color: #475569; background: ' + (isSelected ? '#FFFFFF' : '#F8FAFC') + '; border: 1px solid #E2E8F0;');
+  var montantColor = hasBgImg ? '#34D399' : '#059669';
+  var checkBadgeBg = hasBgImg ? '#10B981; border: 2px solid #FFFFFF' : '#059669';
+
+  var topRightActions = '';
+  if (hasBgImg || isSelected) {
+    topRightActions = '<div style="position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 6px; z-index: 3;">' +
+      (hasBgImg
+        ? '<button type="button" class="btn-zoom-ressouscription-pack-img" data-url="' + safeAttrUrl + '" data-title="' + safePackTitle + '" title="Voir l\'image agrandie" style="width: 30px; height: 30px; border-radius: 8px; background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, 0.38); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3);"><i data-lucide="eye" style="width: 15px; height: 15px;"></i></button>'
+        : '') +
+      (isSelected
+        ? '<div style="width: 26px; height: 26px; border-radius: 50%; background: ' + checkBadgeBg + '; color: #FFF; display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35);"><i data-lucide="check" style="width: 14px; height: 14px;"></i></div>'
+        : '') +
+    '</div>';
+  }
+  var headerRightPad = (hasBgImg && isSelected) ? ' padding-right: 68px;' : ((hasBgImg || isSelected) ? ' padding-right: 36px;' : '');
+
+  return '<div class="pack-card" data-code="' + pack.code_pack + '" data-session="' + (pack.session_code || '') + '" data-zone="' + (pack.zone_code || '') + '" style="' + cardStyle + ' border-radius: 14px; padding: 18px; min-height: 176px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; position: relative; overflow: hidden; box-sizing: border-box;">' +
+    topRightActions +
+    '<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px;' + headerRightPad + '">' +
+      '<div style="flex: 1; min-width: 0;">' +
+        '<strong style="font-size: 15.5px; font-weight: 800; color: ' + titleColor + '; ' + titleShadow + ' display: block; margin-bottom: 6px; line-height: 1.3;">' + (pack.libelle_pack || 'Pack') + '</strong>' +
+        '<span style="display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; ' + catPillStyle + '">' + (pack.libelle_categorie_pack || 'Catalogue') + '</span>' +
+        (sessionBadge ? '<div style="margin-top: 4px;">' + sessionBadge + '</div>' : '') +
+      '</div>' +
+      (!hasBgImg ? '<div style="width: 48px; height: 48px; margin-left: 10px; background: #F1F5F9; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #64748B; font-size: 11px; font-weight: 700; flex-shrink: 0; border: 1px solid #E2E8F0;"><i data-lucide="package" style="width: 22px; height: 22px; color: #94A3B8;"></i></div>' : '') +
+    '</div>' +
+    '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; padding: 10px 12px; border-radius: 10px; ' + statsBoxStyle + '">' +
+      '<div><strong>Montant :</strong> <span style="color: ' + montantColor + '; font-weight: 800;">' + prixCotis.toLocaleString('fr-FR') + ' FCFA</span></div>' +
+      '<div><strong>Durée :</strong> ' + duree + ' jours</div>' +
+      '<div><strong>Articles :</strong> ' + (pack.nombre_articles || 0) + ' article(s)</div>' +
+      '<div><strong>Souscriptions :</strong> ' + (pack.nombre_souscriptions || 0) + ' fois</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function loadAvailablePacks(preserveScroll) {
   var sessionCode = $('#select-session').val();
   var categorieCode = $('#select-categorie').val();
   var searchQuery = $('#filter-search-pack').val() ? $('#filter-search-pack').val().trim() : '';
@@ -342,14 +459,21 @@ function loadAvailablePacks() {
 
   // Si aucun filtre n'est sélectionné
   if (!sessionCode && !categorieCode && !searchQuery) {
-    container.html('<p style="color: #94A3B8; text-align: center; padding: 40px 0; font-style: italic; grid-column: 1 / -1; background: #F8FAFC; border-radius: 12px; border: 1px dashed #CBD5E1;">Sélectionnez une session, une catégorie ou saisissez un libellé de pack pour afficher les offres disponibles.</p>');
+    loadedPacksData = [];
+    container.css('min-height', '').html('<p style="color: #94A3B8; text-align: center; padding: 40px 0; font-style: italic; grid-column: 1 / -1; background: #F8FAFC; border-radius: 12px; border: 1px dashed #CBD5E1;">Sélectionnez une session, une catégorie ou saisissez un libellé de pack pour afficher les offres disponibles.</p>');
     $('#pack-search-count').hide();
     renderSelectedPacksTable();
     return;
   }
 
-  container.html('<div style="grid-column: 1 / -1; text-align: center; padding: 36px 0; color: #059669;"><i data-lucide="loader" style="width: 28px; height: 28px; animation: spin 1s linear infinite; display: inline-block;"></i><p style="margin-top: 8px; font-size: 13px; font-weight: 600; color: #64748B;">Recherche des packs...</p></div>');
-  if (window.lucide) lucide.createIcons();
+  var savedScrollY = window.scrollY || window.pageYOffset || 0;
+  var prevHeight = container.outerHeight();
+  if (preserveScroll && prevHeight > 0) {
+    container.css('min-height', prevHeight + 'px');
+  } else {
+    container.html('<div style="grid-column: 1 / -1; text-align: center; padding: 36px 0; color: #059669;"><i data-lucide="loader" style="width: 28px; height: 28px; animation: spin 1s linear infinite; display: inline-block;"></i><p style="margin-top: 8px; font-size: 13px; font-weight: 600; color: #64748B;">Recherche des packs...</p></div>');
+    if (window.lucide) lucide.createIcons();
+  }
 
   $.ajax({
     url: '<?= RACINE ?>souscription/wizardData',
@@ -380,56 +504,28 @@ function loadAvailablePacks() {
         loadedPacksData = res.data;
         var html = '';
         res.data.forEach(function(pack) {
-          var isSelected = selectedPacks.indexOf(pack.code_pack) !== -1;
-          var cardBg = isSelected ? '#F0FDF4' : '#FFFFFF';
-          var borderCol = isSelected ? '#059669' : '#E2E8F0';
-          var shadow = isSelected ? '0 6px 18px rgba(5, 150, 105, 0.16)' : '0 2px 6px rgba(0,0,0,0.03)';
-          var badgeStyle = getCategoryBadgeStyle(pack.categorie_pack_code);
-          var sessionBadge = (!sessionCode && pack.libelle_session) ? '<div style="margin-top: 4px;"><span style="display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 12px; background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1;"><i data-lucide="calendar" style="width: 11px; height: 11px; display: inline; vertical-align: middle;"></i> ' + pack.libelle_session + '</span></div>' : '';
-
-          var prixCotis = parseFloat(pack.prix_cotisation_pack || 0);
-          var duree = parseInt(pack.nombre_jour_session || 0);
-          var totalPack = prixCotis * duree;
-
-          var rawPackImg = pack.image_pack ? String(pack.image_pack).trim() : '';
-          var packImgSrc = rawPackImg
-            ? ((/^https?:\/\//i.test(rawPackImg) || rawPackImg.charAt(0) === '/') ? rawPackImg : '<?= RACINE ?>public/assets/images/packs/' + rawPackImg)
-            : '';
-
-          html += '<div class="pack-card" data-code="' + pack.code_pack + '" data-session="' + (pack.session_code || '') + '" data-zone="' + (pack.zone_code || '') + '" style="background: ' + cardBg + '; border: 2px solid ' + borderCol + '; border-radius: 14px; padding: 18px; cursor: pointer; transition: all 0.2s ease; position: relative; box-shadow: ' + shadow + ';">' +
-            (isSelected ? '<div style="position: absolute; top: 12px; right: 12px; width: 24px; height: 24px; border-radius: 50%; background: #059669; color: #FFF; display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: 0 2px 6px rgba(5, 150, 105, 0.35); z-index: 2;"><i data-lucide="check" style="width: 14px; height: 14px;"></i></div>' : '') +
-            '<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;' + (isSelected ? ' padding-right: 26px;' : '') + '">' +
-              '<div style="flex: 1; padding-right: 10px;">' +
-                '<strong style="font-size: 15px; font-weight: 800; color: #0F172A; display: block; margin-bottom: 6px; line-height: 1.3;">' + (pack.libelle_pack || 'Pack') + '</strong>' +
-                '<span style="display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; background: ' + badgeStyle.bg + '; color: ' + badgeStyle.text + '; border: 1px solid ' + badgeStyle.border + ';">' + (pack.libelle_categorie_pack || 'Catalogue') + '</span>' +
-                sessionBadge +
-              '</div>' +
-              (packImgSrc ? '<img src="' + $('<div>').text(packImgSrc).html() + '" style="width: 52px; height: 52px; object-fit: cover; border-radius: 10px; border: 1px solid #E2E8F0; flex-shrink: 0;" onerror="this.style.display=\'none\';">' : '<div style="width: 52px; height: 52px; background: #F1F5F9; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #64748B; flex-shrink: 0; border: 1px solid #E2E8F0;"><i data-lucide="package" style="width: 22px; height: 22px; color: #94A3B8;"></i></div>') +
-            '</div>' +
-            '<div style="grid-template-columns: 1fr 1fr; display: grid; gap: 8px; font-size: 12px; color: #475569; background: ' + (isSelected ? '#FFFFFF' : '#F8FAFC') + '; padding: 10px; border-radius: 8px; border: 1px solid #E2E8F0;">' +
-              '<div><strong>Prix jour :</strong> <span style="color: #2563EB; font-weight: 800;">' + prixCotis.toLocaleString('fr-FR') + ' FCFA</span></div>' +
-              '<div><strong>Durée :</strong> ' + duree + ' j</div>' +
-              '<div><strong>Articles :</strong> ' + (pack.nombre_articles || 0) + '</div>' +
-              '<div><strong>Total :</strong> <span style="color: #059669; font-weight: 800;">' + totalPack.toLocaleString('fr-FR') + ' FCFA</span></div>' +
-            '</div>' +
-          '</div>';
+          html += buildRessouscriptionPackCardHtml(pack, sessionCode);
         });
-        container.html(html);
+        container.html(html).css('min-height', '');
         if (window.lucide) lucide.createIcons();
+        if (preserveScroll) {
+          window.scrollTo(0, savedScrollY);
+        }
       } else {
         loadedPacksData = [];
         $('#pack-search-count').text('0 pack trouvé').show();
         var emptyMsg = 'Aucun pack disponible pour ces critères';
         if (searchQuery) emptyMsg += ' ("<strong>' + $('<div>').text(searchQuery).html() + '</strong>")';
         emptyMsg += '.';
-        container.html('<div style="grid-column: 1 / -1; text-align: center; padding: 40px 0;"><i data-lucide="package-x" style="width: 38px; height: 38px; color: #94A3B8; margin-bottom: 8px;"></i><p style="color: #94A3B8; font-style: italic; margin: 0; font-size: 13px;">' + emptyMsg + '</p></div>');
+        container.html('<div style="grid-column: 1 / -1; text-align: center; padding: 40px 0;"><i data-lucide="package-x" style="width: 38px; height: 38px; color: #94A3B8; margin-bottom: 8px;"></i><p style="color: #94A3B8; font-style: italic; margin: 0; font-size: 13px;">' + emptyMsg + '</p></div>').css('min-height', '');
         if (window.lucide) lucide.createIcons();
       }
       renderSelectedPacksTable();
     },
     error: function() {
+      loadedPacksData = [];
       $('#pack-search-count').hide();
-      container.html('<p style="color: #EF4444; text-align: center; padding: 30px 0; grid-column: 1 / -1;">Erreur lors du chargement des packs.</p>');
+      container.html('<p style="color: #EF4444; text-align: center; padding: 30px 0; grid-column: 1 / -1;">Erreur lors du chargement des packs.</p>').css('min-height', '');
     }
   });
 }
@@ -575,11 +671,58 @@ $(document).ready(function() {
     loadAvailablePacks();
   });
 
+  $(document).on('click', '.btn-zoom-ressouscription-pack-img', function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    var url = $(this).attr('data-url');
+    var title = $(this).attr('data-title') || 'Visuel du Pack';
+    if (!url) return;
+
+    $('#modalRessouscriptionPackImageTitle').text(title);
+    $('#modalRessouscriptionPackImageExternal').attr('href', url);
+    $('#modalRessouscriptionPackImageError').hide();
+    $('#modalRessouscriptionPackImageFull').show().attr('src', url);
+    $('#modalRessouscriptionPackImage').css('display', 'flex').hide().fadeIn(150);
+    if (window.lucide) lucide.createIcons();
+  });
+
+  $('#modalRessouscriptionPackImageFull').on('load', function() {
+    $('#modalRessouscriptionPackImageError').hide();
+    $(this).show();
+  }).on('error', function() {
+    if ($(this).attr('src')) {
+      $(this).hide();
+      $('#modalRessouscriptionPackImageError').show();
+    }
+  });
+
+  function closeRessouscriptionPackImageModal() {
+    $('#modalRessouscriptionPackImage').fadeOut(150, function() {
+      $('#modalRessouscriptionPackImageFull').attr('src', '');
+    });
+  }
+
+  $(document).on('click', '.close-ressouscription-pack-image-modal', closeRessouscriptionPackImageModal);
+  $('#modalRessouscriptionPackImage').on('click', function(e) {
+    if (e.target === this) closeRessouscriptionPackImageModal();
+  });
+  $(document).on('keydown', function(e) {
+    if (e.key === 'Escape' && $('#modalRessouscriptionPackImage').is(':visible')) {
+      closeRessouscriptionPackImageModal();
+    }
+  });
+
   // Sélection/Désélection d'un pack via carte
-  $(document).on('click', '.pack-card', function() {
-    var code = $(this).data('code');
-    var packSession = $(this).data('session');
+  $(document).on('click', '.pack-card', function(e) {
+    if ($(e.target).closest('.btn-zoom-ressouscription-pack-img').length) {
+      return;
+    }
+    e.preventDefault();
+    var $card = $(this);
+    var code = $card.data('code');
+    var packSession = $card.data('session');
     var currentSession = $('#select-session').val();
+    var autoSelectedSession = false;
 
     // Auto-sélection de la session si aucune n'était préalablement choisie
     if (!currentSession && packSession) {
@@ -590,6 +733,7 @@ $(document).ready(function() {
       var selectedZone = $('#select-session').find('option:selected').data('zone') || '<?= Context::zone() ?>';
       $('#zone_code').val(selectedZone);
       currentSession = packSession;
+      autoSelectedSession = true;
     } else if (currentSession && packSession && currentSession !== packSession) {
       showMessage('warning', 'Ce pack appartient à une autre session d\'activité. Veuillez changer de session pour y souscrire.');
       return;
@@ -601,7 +745,20 @@ $(document).ready(function() {
     } else {
       selectedPacks.splice(idx, 1);
     }
-    loadAvailablePacks();
+
+    if (autoSelectedSession) {
+      loadAvailablePacks(true);
+      return;
+    }
+
+    var packObj = allKnownPacks[code] || loadedPacksData.find(function(p) { return p.code_pack === code; });
+    if (packObj) {
+      $card.replaceWith(buildRessouscriptionPackCardHtml(packObj, currentSession));
+      renderSelectedPacksTable();
+      if (window.lucide) lucide.createIcons();
+    } else {
+      loadAvailablePacks(true);
+    }
   });
 
   // Suppression d'un pack depuis la table récapitulative
@@ -612,7 +769,15 @@ $(document).ready(function() {
     if (idx !== -1) {
       selectedPacks.splice(idx, 1);
     }
-    loadAvailablePacks();
+    var packObj = allKnownPacks[code] || loadedPacksData.find(function(p) { return p.code_pack === code; });
+    var $existingCard = $('#packs-container .pack-card[data-code="' + code + '"]');
+    if (packObj && $existingCard.length) {
+      $existingCard.replaceWith(buildRessouscriptionPackCardHtml(packObj, $('#select-session').val()));
+      renderSelectedPacksTable();
+      if (window.lucide) lucide.createIcons();
+    } else {
+      loadAvailablePacks(true);
+    }
   });
 
   // Soumission AJAX du formulaire de Ressouscription
