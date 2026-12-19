@@ -364,6 +364,7 @@ $commerciaux = $commerciaux ?? [];
 
 <script>
 var selectedPacks = [];
+var loadedWizardPacks = [];
 
 function showMessage(type, message) {
   var $msg = $('#form-messages');
@@ -431,7 +432,89 @@ function getCategoryBadgeStyle(catCode) {
   return palettes[Math.abs(hash) % palettes.length];
 }
 
-function loadPacks() {
+function buildPackCardHtml(pack, sessionCode) {
+  var isSelected = selectedPacks.indexOf(pack.code_pack) !== -1;
+  var badgeStyle = getCategoryBadgeStyle(pack.categorie_pack_code);
+
+  var rawPackImg = pack.image_pack ? String(pack.image_pack).trim() : '';
+  var packImgSrc = rawPackImg
+    ? ((/^https?:\/\//i.test(rawPackImg) || rawPackImg.charAt(0) === '/') ? rawPackImg : '<?= RACINE ?>public/assets/images/packs/' + rawPackImg)
+    : '';
+  var hasBgImg = packImgSrc !== '';
+  var safeCssUrl = hasBgImg
+    ? packImgSrc.replace(/['"()\\\r\n]/g, function(c) { return '%' + c.charCodeAt(0).toString(16); })
+    : '';
+  var safeAttrUrl = hasBgImg ? $('<div>').text(packImgSrc).html() : '';
+  var safePackTitle = $('<div>').text((pack.libelle_pack || 'Pack') + (pack.libelle_categorie_pack ? ' — ' + pack.libelle_categorie_pack : '')).html();
+
+  var cardStyle = '';
+  if (hasBgImg) {
+    var overlay = isSelected
+      ? 'linear-gradient(180deg, rgba(6, 78, 59, 0.76) 0%, rgba(15, 23, 42, 0.44) 45%, rgba(15, 23, 42, 0.88) 100%)'
+      : 'linear-gradient(180deg, rgba(15, 23, 42, 0.70) 0%, rgba(15, 23, 42, 0.38) 45%, rgba(15, 23, 42, 0.86) 100%)';
+    var bgBorder = isSelected ? '2.5px solid #10B981' : '2px solid rgba(30, 58, 95, 0.25)';
+    var bgShadow = isSelected
+      ? '0 0 0 3px rgba(16, 185, 129, 0.28), 0 10px 24px rgba(15, 23, 42, 0.24)'
+      : '0 6px 16px rgba(15, 23, 42, 0.14)';
+    cardStyle = 'background-image: ' + overlay + ', url(\'' + safeCssUrl + '\'); background-size: cover; background-position: center; background-repeat: no-repeat; border: ' + bgBorder + '; box-shadow: ' + bgShadow + ';';
+  } else {
+    var borderColor = isSelected ? '#1E3A5F' : '#E2E8F0';
+    var bgColor = isSelected ? '#F0F9FF' : '#FFFFFF';
+    var shadow = isSelected ? '0 6px 18px rgba(30, 58, 95, 0.16)' : '0 2px 6px rgba(0,0,0,0.04)';
+    cardStyle = 'background: ' + bgColor + '; border: 2px solid ' + borderColor + '; box-shadow: ' + shadow + ';';
+  }
+
+  var titleColor = hasBgImg ? '#FFFFFF' : '#0F172A';
+  var titleShadow = hasBgImg ? 'text-shadow: 0 1px 3px rgba(0,0,0,0.45);' : '';
+  var catPillStyle = hasBgImg
+    ? 'background: rgba(255, 255, 255, 0.18); backdrop-filter: blur(6px); color: #FFFFFF; border: 1px solid rgba(255, 255, 255, 0.32);'
+    : ('background: ' + badgeStyle.bg + '; color: ' + badgeStyle.text + '; border: 1px solid ' + badgeStyle.border + ';');
+  var sessPillStyle = hasBgImg
+    ? 'background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(6px); color: #E2E8F0; border: 1px solid rgba(255, 255, 255, 0.22);'
+    : 'background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1;';
+  var sessionBadge = (!sessionCode && pack.libelle_session)
+    ? '<span style="display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 12px; margin-top: 4px; ' + sessPillStyle + '"><i data-lucide="calendar" style="width: 11px; height: 11px; display: inline; vertical-align: middle;"></i> ' + pack.libelle_session + '</span>'
+    : '';
+
+  var statsBoxStyle = hasBgImg
+    ? 'background: rgba(15, 23, 42, 0.44); backdrop-filter: blur(8px); color: #F1F5F9; border: 1px solid rgba(255, 255, 255, 0.18);'
+    : ('color: #475569; background: ' + (isSelected ? '#FFFFFF' : '#F8FAFC') + '; border: 1px solid #E2E8F0;');
+  var montantColor = hasBgImg ? '#34D399' : '#059669';
+  var checkBadgeBg = hasBgImg ? '#10B981; border: 2px solid #FFFFFF' : '#1E3A5F';
+
+  var topRightActions = '';
+  if (hasBgImg || isSelected) {
+    topRightActions = '<div style="position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 6px; z-index: 3;">' +
+      (hasBgImg
+        ? '<button type="button" class="btn-zoom-wizard-pack-img" data-url="' + safeAttrUrl + '" data-title="' + safePackTitle + '" title="Voir l\'image agrandie" style="width: 30px; height: 30px; border-radius: 8px; background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, 0.38); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3);"><i data-lucide="eye" style="width: 15px; height: 15px;"></i></button>'
+        : '') +
+      (isSelected
+        ? '<div style="width: 26px; height: 26px; border-radius: 50%; background: ' + checkBadgeBg + '; color: #FFF; display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35);"><i data-lucide="check" style="width: 14px; height: 14px;"></i></div>'
+        : '') +
+    '</div>';
+  }
+  var headerRightPad = (hasBgImg && isSelected) ? ' padding-right: 68px;' : ((hasBgImg || isSelected) ? ' padding-right: 36px;' : '');
+
+  return '<div class="pack-card" data-code="' + pack.code_pack + '" data-session="' + (pack.session_code || '') + '" data-zone="' + (pack.zone_code || '') + '" style="' + cardStyle + ' border-radius: 14px; padding: 18px; min-height: 176px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; transition: border-color 0.15s ease, box-shadow 0.15s ease; position: relative; overflow: hidden; box-sizing: border-box;">' +
+    topRightActions +
+    '<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px;' + headerRightPad + '">' +
+      '<div style="flex: 1; min-width: 0;">' +
+        '<strong style="font-size: 15.5px; font-weight: 800; color: ' + titleColor + '; ' + titleShadow + ' display: block; margin-bottom: 6px; line-height: 1.3;">' + (pack.libelle_pack || 'Pack') + '</strong>' +
+        '<span style="display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; ' + catPillStyle + '">' + (pack.libelle_categorie_pack || 'Catalogue') + '</span>' +
+        (sessionBadge ? '<div style="margin-top: 4px;">' + sessionBadge + '</div>' : '') +
+      '</div>' +
+      (!hasBgImg ? '<div style="width: 48px; height: 48px; margin-left: 10px; background: #F1F5F9; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #64748B; font-size: 11px; font-weight: 700; flex-shrink: 0; border: 1px solid #E2E8F0;"><i data-lucide="package" style="width: 22px; height: 22px; color: #94A3B8;"></i></div>' : '') +
+    '</div>' +
+    '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; padding: 10px 12px; border-radius: 10px; ' + statsBoxStyle + '">' +
+      '<div><strong>Montant :</strong> <span style="color: ' + montantColor + '; font-weight: 800;">' + Number(pack.prix_cotisation_pack || 0).toLocaleString('fr-FR') + ' FCFA</span></div>' +
+      '<div><strong>Durée :</strong> ' + (pack.nombre_jour_session || 0) + ' jours</div>' +
+      '<div><strong>Articles :</strong> ' + (pack.nombre_articles || 0) + ' article(s)</div>' +
+      '<div><strong>Souscriptions :</strong> ' + (pack.nombre_souscriptions || 0) + ' fois</div>' +
+    '</div>' +
+  '</div>';
+}
+
+function loadPacks(preserveScroll) {
   var sessionCode = $('#filter-session').val();
   var categorieCode = $('#filter-categorie').val();
   var searchQuery = $('#filter-search-pack').val().trim();
@@ -445,13 +528,20 @@ function loadPacks() {
 
   // Si aucun filtre n'est activé, afficher le message d'attente
   if (!sessionCode && !categorieCode && !searchQuery) {
-    container.html('<p style="color: #94A3B8; text-align: center; padding: 40px 0; font-style: italic; grid-column: 1 / -1;">Sélectionnez une session, une catégorie ou saisissez un libellé de pack pour afficher les offres disponibles.</p>');
+    loadedWizardPacks = [];
+    container.css('min-height', '').html('<p style="color: #94A3B8; text-align: center; padding: 40px 0; font-style: italic; grid-column: 1 / -1;">Sélectionnez une session, une catégorie ou saisissez un libellé de pack pour afficher les offres disponibles.</p>');
     $('#pack-search-count').hide();
     return;
   }
 
-  container.html('<div style="grid-column: 1 / -1; text-align: center; padding: 40px 0; color: #1E3A5F;"><i data-lucide="loader" style="width: 28px; height: 28px; animation: spin 1s linear infinite; display: inline-block;"></i><p style="margin-top: 8px; font-size: 13px; font-weight: 600; color: #64748B;">Recherche des packs...</p></div>');
-  if (window.lucide) lucide.createIcons();
+  var savedScrollY = window.scrollY || window.pageYOffset || 0;
+  var prevHeight = container.outerHeight();
+  if (preserveScroll && prevHeight > 0) {
+    container.css('min-height', prevHeight + 'px');
+  } else {
+    container.html('<div style="grid-column: 1 / -1; text-align: center; padding: 40px 0; color: #1E3A5F;"><i data-lucide="loader" style="width: 28px; height: 28px; animation: spin 1s linear infinite; display: inline-block;"></i><p style="margin-top: 8px; font-size: 13px; font-weight: 600; color: #64748B;">Recherche des packs...</p></div>');
+    if (window.lucide) lucide.createIcons();
+  }
 
   $.ajax({
     url: '<?= RACINE ?>souscription/wizardData',
@@ -473,102 +563,30 @@ function loadPacks() {
           return nameA.localeCompare(nameB, 'fr', { numeric: true, sensitivity: 'base' });
         });
 
+        loadedWizardPacks = res.data;
         var html = '';
         res.data.forEach(function(pack) {
-          var isSelected = selectedPacks.indexOf(pack.code_pack) !== -1;
-          var badgeStyle = getCategoryBadgeStyle(pack.categorie_pack_code);
-
-          var rawPackImg = pack.image_pack ? String(pack.image_pack).trim() : '';
-          var packImgSrc = rawPackImg
-            ? ((/^https?:\/\//i.test(rawPackImg) || rawPackImg.charAt(0) === '/') ? rawPackImg : '<?= RACINE ?>public/assets/images/packs/' + rawPackImg)
-            : '';
-          var hasBgImg = packImgSrc !== '';
-          var safeCssUrl = hasBgImg
-            ? packImgSrc.replace(/['"()\\\r\n]/g, function(c) { return '%' + c.charCodeAt(0).toString(16); })
-            : '';
-          var safeAttrUrl = hasBgImg ? $('<div>').text(packImgSrc).html() : '';
-          var safePackTitle = $('<div>').text((pack.libelle_pack || 'Pack') + (pack.libelle_categorie_pack ? ' — ' + pack.libelle_categorie_pack : '')).html();
-
-          var cardStyle = '';
-          if (hasBgImg) {
-            var overlay = isSelected
-              ? 'linear-gradient(180deg, rgba(6, 78, 59, 0.76) 0%, rgba(15, 23, 42, 0.44) 45%, rgba(15, 23, 42, 0.88) 100%)'
-              : 'linear-gradient(180deg, rgba(15, 23, 42, 0.70) 0%, rgba(15, 23, 42, 0.38) 45%, rgba(15, 23, 42, 0.86) 100%)';
-            var bgBorder = isSelected ? '2.5px solid #10B981' : '2px solid rgba(30, 58, 95, 0.25)';
-            var bgShadow = isSelected
-              ? '0 0 0 3px rgba(16, 185, 129, 0.28), 0 10px 24px rgba(15, 23, 42, 0.24)'
-              : '0 6px 16px rgba(15, 23, 42, 0.14)';
-            cardStyle = 'background-image: ' + overlay + ', url(\'' + safeCssUrl + '\'); background-size: cover; background-position: center; background-repeat: no-repeat; border: ' + bgBorder + '; box-shadow: ' + bgShadow + ';';
-          } else {
-            var borderColor = isSelected ? '#1E3A5F' : '#E2E8F0';
-            var bgColor = isSelected ? '#F0F9FF' : '#FFFFFF';
-            var shadow = isSelected ? '0 6px 18px rgba(30, 58, 95, 0.16)' : '0 2px 6px rgba(0,0,0,0.04)';
-            cardStyle = 'background: ' + bgColor + '; border: 2px solid ' + borderColor + '; box-shadow: ' + shadow + ';';
-          }
-
-          var titleColor = hasBgImg ? '#FFFFFF' : '#0F172A';
-          var titleShadow = hasBgImg ? 'text-shadow: 0 1px 3px rgba(0,0,0,0.45);' : '';
-          var catPillStyle = hasBgImg
-            ? 'background: rgba(255, 255, 255, 0.18); backdrop-filter: blur(6px); color: #FFFFFF; border: 1px solid rgba(255, 255, 255, 0.32);'
-            : ('background: ' + badgeStyle.bg + '; color: ' + badgeStyle.text + '; border: 1px solid ' + badgeStyle.border + ';');
-          var sessPillStyle = hasBgImg
-            ? 'background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(6px); color: #E2E8F0; border: 1px solid rgba(255, 255, 255, 0.22);'
-            : 'background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1;';
-          var sessionBadge = (!sessionCode && pack.libelle_session)
-            ? '<span style="display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 12px; margin-top: 4px; ' + sessPillStyle + '"><i data-lucide="calendar" style="width: 11px; height: 11px; display: inline; vertical-align: middle;"></i> ' + pack.libelle_session + '</span>'
-            : '';
-
-          var statsBoxStyle = hasBgImg
-            ? 'background: rgba(15, 23, 42, 0.44); backdrop-filter: blur(8px); color: #F1F5F9; border: 1px solid rgba(255, 255, 255, 0.18);'
-            : ('color: #475569; background: ' + (isSelected ? '#FFFFFF' : '#F8FAFC') + '; border: 1px solid #E2E8F0;');
-          var montantColor = hasBgImg ? '#34D399' : '#059669';
-          var checkBadgeBg = hasBgImg ? '#10B981; border: 2px solid #FFFFFF' : '#1E3A5F';
-
-          var topRightActions = '';
-          if (hasBgImg || isSelected) {
-            topRightActions = '<div style="position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 6px; z-index: 3;">' +
-              (hasBgImg
-                ? '<button type="button" class="btn-zoom-wizard-pack-img" data-url="' + safeAttrUrl + '" data-title="' + safePackTitle + '" title="Voir l\'image agrandie" style="width: 30px; height: 30px; border-radius: 8px; background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, 0.38); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3);"><i data-lucide="eye" style="width: 15px; height: 15px;"></i></button>'
-                : '') +
-              (isSelected
-                ? '<div style="width: 26px; height: 26px; border-radius: 50%; background: ' + checkBadgeBg + '; color: #FFF; display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35);"><i data-lucide="check" style="width: 14px; height: 14px;"></i></div>'
-                : '') +
-            '</div>';
-          }
-          var headerRightPad = (hasBgImg && isSelected) ? ' padding-right: 68px;' : ((hasBgImg || isSelected) ? ' padding-right: 36px;' : '');
-
-          html += '<div class="pack-card" data-code="' + pack.code_pack + '" data-session="' + (pack.session_code || '') + '" data-zone="' + (pack.zone_code || '') + '" style="' + cardStyle + ' border-radius: 14px; padding: 18px; min-height: 176px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; transition: all 0.2s ease; position: relative; overflow: hidden; box-sizing: border-box;">' +
-            topRightActions +
-            '<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px;' + headerRightPad + '">' +
-              '<div style="flex: 1; min-width: 0;">' +
-                '<strong style="font-size: 15.5px; font-weight: 800; color: ' + titleColor + '; ' + titleShadow + ' display: block; margin-bottom: 6px; line-height: 1.3;">' + (pack.libelle_pack || 'Pack') + '</strong>' +
-                '<span style="display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; ' + catPillStyle + '">' + (pack.libelle_categorie_pack || 'Catalogue') + '</span>' +
-                (sessionBadge ? '<div style="margin-top: 4px;">' + sessionBadge + '</div>' : '') +
-              '</div>' +
-              (!hasBgImg ? '<div style="width: 48px; height: 48px; margin-left: 10px; background: #F1F5F9; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #64748B; font-size: 11px; font-weight: 700; flex-shrink: 0; border: 1px solid #E2E8F0;"><i data-lucide="package" style="width: 22px; height: 22px; color: #94A3B8;"></i></div>' : '') +
-            '</div>' +
-            '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; padding: 10px 12px; border-radius: 10px; ' + statsBoxStyle + '">' +
-              '<div><strong>Montant :</strong> <span style="color: ' + montantColor + '; font-weight: 800;">' + Number(pack.prix_cotisation_pack || 0).toLocaleString('fr-FR') + ' FCFA</span></div>' +
-              '<div><strong>Durée :</strong> ' + (pack.nombre_jour_session || 0) + ' jours</div>' +
-              '<div><strong>Articles :</strong> ' + (pack.nombre_articles || 0) + ' article(s)</div>' +
-              '<div><strong>Souscriptions :</strong> ' + (pack.nombre_souscriptions || 0) + ' fois</div>' +
-            '</div>' +
-          '</div>';
+          html += buildPackCardHtml(pack, sessionCode);
         });
-        container.html(html);
+        container.html(html).css('min-height', '');
         if (window.lucide) lucide.createIcons();
+        if (preserveScroll) {
+          window.scrollTo(0, savedScrollY);
+        }
       } else {
+        loadedWizardPacks = [];
         $('#pack-search-count').text('0 pack trouvé').show();
         var emptyMsg = 'Aucun pack disponible pour ces critères';
         if (searchQuery) emptyMsg += ' ("<strong>' + $('<div>').text(searchQuery).html() + '</strong>")';
         emptyMsg += '.';
-        container.html('<div style="grid-column: 1 / -1; text-align: center; padding: 40px 0;"><i data-lucide="package-x" style="width: 38px; height: 38px; color: #94A3B8; margin-bottom: 8px;"></i><p style="color: #94A3B8; font-style: italic; margin: 0; font-size: 13px;">' + emptyMsg + '</p></div>');
+        container.html('<div style="grid-column: 1 / -1; text-align: center; padding: 40px 0;"><i data-lucide="package-x" style="width: 38px; height: 38px; color: #94A3B8; margin-bottom: 8px;"></i><p style="color: #94A3B8; font-style: italic; margin: 0; font-size: 13px;">' + emptyMsg + '</p></div>').css('min-height', '');
         if (window.lucide) lucide.createIcons();
       }
     },
     error: function() {
+      loadedWizardPacks = [];
       $('#pack-search-count').hide();
-      container.html('<p style="color: #DC2626; text-align: center; padding: 40px 0; grid-column: 1 / -1;">Erreur lors du chargement des packs.</p>');
+      container.html('<p style="color: #DC2626; text-align: center; padding: 40px 0; grid-column: 1 / -1;">Erreur lors du chargement des packs.</p>').css('min-height', '');
     }
   });
 }
@@ -716,14 +734,18 @@ $(document).ready(function() {
     if ($(e.target).closest('.btn-zoom-wizard-pack-img').length) {
       return;
     }
-    var code = $(this).data('code');
-    var packSession = $(this).data('session');
+    e.preventDefault();
+    var $card = $(this);
+    var code = $card.data('code');
+    var packSession = $card.data('session');
     var currentSession = $('#filter-session').val();
+    var autoSelectedSession = false;
 
     // Auto-sélection de la session si aucune n'était préalablement choisie
     if (!currentSession && packSession) {
       $('#filter-session').val(packSession).trigger('change.select2');
       currentSession = packSession;
+      autoSelectedSession = true;
     } else if (currentSession && packSession && currentSession !== packSession) {
       showMessage('warning', 'Ce pack appartient à une autre session d\'activité. Veuillez changer de session pour y souscrire.');
       return;
@@ -735,7 +757,20 @@ $(document).ready(function() {
     } else {
       selectedPacks.splice(idx, 1);
     }
-    loadPacks();
+
+    if (autoSelectedSession) {
+      loadPacks(true);
+      return;
+    }
+
+    var packObj = loadedWizardPacks.find(function(p) { return p.code_pack === code; });
+    if (packObj) {
+      var $updatedCard = $(buildPackCardHtml(packObj, currentSession));
+      $card.replaceWith($updatedCard);
+      if (window.lucide) lucide.createIcons();
+    } else {
+      loadPacks(true);
+    }
   });
 
   $('#filter-session').on('change', function() {
@@ -767,7 +802,14 @@ $(document).ready(function() {
       selectedPacks.splice(idx, 1);
     }
     renderRecap();
-    loadPacks();
+    var packObj = loadedWizardPacks.find(function(p) { return p.code_pack === code; });
+    var $existingCard = $('#packs-container .pack-card[data-code="' + code + '"]');
+    if (packObj && $existingCard.length) {
+      $existingCard.replaceWith(buildPackCardHtml(packObj, $('#filter-session').val()));
+      if (window.lucide) lucide.createIcons();
+    } else {
+      loadPacks(true);
+    }
   });
 
   $('#btn-step-2-next').on('click', function() {
