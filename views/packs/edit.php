@@ -52,7 +52,7 @@ $packArticles = $packArticles ?? [];
       <div class="card-premium" style="background: #FFFFFF; border-radius: 16px; padding: 32px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.05), 0 8px 10px -6px rgba(15, 23, 42, 0.01); width: 100%; box-sizing: border-box;">
         <div id="form-messages" style="display: none; margin-bottom: 20px; padding: 14px 18px; border-radius: 10px; font-weight: 700; font-size: 14px;"></div>
         
-        <form id="form-pack" action="<?= RACINE ?>pack/<?= $isEdit ? 'edit' : 'add' ?>" method="POST" enctype="multipart/form-data" style="width: 100%;">
+        <form id="form-pack" action="<?= RACINE ?>pack/<?= $isEdit ? 'edit' : 'add' ?>" method="POST" style="width: 100%;">
           <input type="hidden" name="csrf_token" value="<?= Validator::generateCsrfToken() ?>">
           <?php if ($isEdit): ?>
             <input type="hidden" name="id_pack" value="<?= $item['id_pack'] ?>">
@@ -80,24 +80,43 @@ $packArticles = $packArticles ?? [];
                   <input type="number" name="prix_cotisation_pack" id="prix_cotisation_pack" class="form-control" style="width: 100%; box-sizing: border-box; padding: 12px 16px; font-size: 14px; font-weight: 800; color: #059669; border-radius: 10px; border: 1px solid #CBD5E1; outline: none; background: #F8FAFC;" value="<?= htmlspecialchars($item['prix_cotisation_pack'] ?? '0') ?>" required placeholder="Ex: 1000" min="0">
                 </div>
 
+                <?php
+                  $rawPackImage = trim((string)($item['image_pack'] ?? ''));
+                  $existingPackImageUrl = '';
+                  if ($rawPackImage !== '') {
+                      $existingPackImageUrl = preg_match('#^(https?://|/)#i', $rawPackImage)
+                          ? $rawPackImage
+                          : (RACINE . 'public/assets/images/packs/' . $rawPackImage);
+                  }
+                ?>
                 <div class="form-group">
-                  <label style="display: block; font-weight: 700; font-size: 13px; color: #334155; margin-bottom: 8px;">
-                    Visuel du Pack <small style="color: #64748B;">(image)</small>
+                  <label for="image_pack" style="display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; color: #334155; margin-bottom: 8px;">
+                    <i data-lucide="link-2" style="width: 15px; height: 15px; color: #1E3A5F;"></i>
+                    Lien de l'Image du Pack <span style="color: #64748B; font-weight: 500; font-size: 12px;">(URL directe - Optionnel)</span>
                   </label>
-                  <input type="file" name="image_pack" id="image_pack" class="form-control" style="width: 100%; box-sizing: border-box; padding: 10px 14px; font-size: 14px; border-radius: 10px; border: 1px solid #CBD5E1; outline: none; background: #F8FAFC;" accept="image/*">
+                  <input
+                    type="url"
+                    name="image_pack"
+                    id="image_pack"
+                    class="form-control"
+                    maxlength="255"
+                    style="width: 100%; box-sizing: border-box; padding: 12px 16px; font-size: 14px; font-weight: 500; color: #0F172A; border-radius: 10px; border: 1px solid #CBD5E1; outline: none; background: #F8FAFC;"
+                    value="<?= htmlspecialchars($existingPackImageUrl) ?>"
+                    placeholder="https://exemple.com/images/visuel-pack.jpg"
+                  >
                   
-                  <div id="preview-pack-wrapper" style="margin-top: 12px; <?= !empty($item['image_pack'] ?? '') ? '' : 'display: none;' ?>">
-                    <div style="position: relative; display: inline-block; padding: 6px; background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 10px;">
-                      <img id="preview-pack-image" src="<?= !empty($item['image_pack'] ?? '') ? RACINE . 'public/assets/images/packs/' . htmlspecialchars($item['image_pack']) : '' ?>" style="max-height: 110px; max-width: 100%; border-radius: 8px; object-fit: cover; display: block;">
+                  <div id="preview-pack-wrapper" style="margin-top: 12px; <?= $existingPackImageUrl !== '' ? '' : 'display: none;' ?>">
+                    <div style="position: relative; display: inline-block; padding: 6px; background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 10px; min-width: 140px;">
+                      <img id="preview-pack-image" src="<?= htmlspecialchars($existingPackImageUrl) ?>" alt="Aperçu visuel pack" style="max-height: 120px; max-width: 280px; border-radius: 8px; object-fit: cover; display: block;">
+                      <div id="preview-pack-error" style="display: none; padding: 16px 14px; color: #B91C1C; background: #FEF2F2; border-radius: 8px; font-size: 12px; font-weight: 700;">
+                        Impossible de charger l'image à partir de ce lien
+                      </div>
                       <span id="preview-pack-badge" style="position: absolute; top: 12px; left: 12px; font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: #1E3A5F; color: #FFFFFF;">
-                        <?= !empty($item['image_pack'] ?? '') ? 'Visuel actuel' : 'Prévisualisation' ?>
+                        <?= $existingPackImageUrl !== '' ? 'Visuel actuel' : 'Aperçu' ?>
                       </span>
-                      <button type="button" id="btn-remove-pack-image" style="position: absolute; top: 10px; right: 10px; background: #EF4444; color: white; border: none; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.2); font-weight: bold;" title="Annuler / Retirer l'image">
+                      <button type="button" id="btn-remove-pack-image" style="position: absolute; top: 10px; right: 10px; background: #EF4444; color: white; border: none; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.2); font-weight: bold;" title="Retirer le lien de l'image">
                         &times;
                       </button>
-                    </div>
-                    <div id="preview-pack-info" style="font-size: 12px; color: #64748B; margin-top: 6px; font-weight: 600;">
-                      <?= !empty($item['image_pack'] ?? '') ? htmlspecialchars($item['image_pack']) : '' ?>
                     </div>
                   </div>
                 </div>
@@ -264,30 +283,59 @@ $(document).ready(function() {
     $('.select2').select2({ width: '100%' });
   }
 
-  $('#image_pack').on('change', function(e) {
-    var file = e.target.files[0];
-    if (file) {
-      if (!file.type.match('image.*')) {
-        if (window.toastr) toastr.error("Veuillez sélectionner un fichier image valide (JPG, PNG, WEBP, GIF)");
-        $(this).val('');
-        $('#preview-pack-wrapper').hide();
-        return;
-      }
-      var reader = new FileReader();
-      reader.onload = function(evt) {
-        $('#preview-pack-image').attr('src', evt.target.result);
-        $('#preview-pack-badge').text('Nouvelle image sélectionnée').css({'background': '#2563EB', 'color': '#FFFFFF'});
-        $('#preview-pack-info').text(file.name + ' (' + (file.size / 1024).toFixed(1) + ' KB)');
-        $('#preview-pack-wrapper').show();
-      };
-      reader.readAsDataURL(file);
+  var previewPackTimer = null;
+  var $packImgInput = $('#image_pack');
+  var $packPreviewWrap = $('#preview-pack-wrapper');
+  var $packPreviewImg = $('#preview-pack-image');
+  var $packPreviewErr = $('#preview-pack-error');
+  var $packPreviewBadge = $('#preview-pack-badge');
+
+  $packPreviewImg.on('load', function() {
+    $packPreviewErr.hide();
+    $packPreviewImg.show();
+    $packPreviewBadge.show();
+  }).on('error', function() {
+    if ($.trim($packImgInput.val()) !== '') {
+      $packPreviewImg.hide();
+      $packPreviewBadge.hide();
+      $packPreviewErr.show();
     }
   });
 
+  function updatePackImagePreview(isInitial) {
+    var url = $.trim($packImgInput.val());
+    if (!url) {
+      $packPreviewWrap.hide();
+      $packPreviewImg.attr('src', '');
+      $packPreviewErr.hide();
+      return;
+    }
+    if (!/^https?:\/\/.+/i.test(url) && url.charAt(0) !== '/') {
+      $packPreviewWrap.show();
+      $packPreviewImg.hide();
+      $packPreviewBadge.hide();
+      $packPreviewErr.text('Le lien doit commencer par http:// ou https://').show();
+      return;
+    }
+    $packPreviewErr.text("Impossible de charger l'image à partir de ce lien").hide();
+    if (!isInitial) {
+      $packPreviewBadge.text('Aperçu');
+    }
+    $packPreviewWrap.show();
+    if ($packPreviewImg.attr('src') !== url) {
+      $packPreviewImg.attr('src', url);
+    }
+  }
+
+  $packImgInput.on('input change', function() {
+    clearTimeout(previewPackTimer);
+    previewPackTimer = setTimeout(function() {
+      updatePackImagePreview(false);
+    }, 250);
+  });
+
   $('#btn-remove-pack-image').on('click', function() {
-    $('#image_pack').val('');
-    $('#preview-pack-wrapper').hide();
-    $('#preview-pack-image').attr('src', '');
+    $packImgInput.val('').trigger('change');
   });
 
   function showMessage(type, message) {

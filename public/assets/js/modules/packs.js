@@ -54,6 +54,26 @@ $(function() {
           width: '120px', 
           render: (d) => d ? `<code class="pack-code-badge">${d}</code>` : '-' 
         },
+        {
+          data: 'image_pack',
+          width: '64px',
+          orderable: false,
+          className: 'text-center',
+          render: function(d, type, row) {
+            const placeholder = '<div style="width:40px; height:40px; margin:0 auto; border-radius:8px; background:#F8FAFC; border:1px solid #E2E8F0; display:flex; align-items:center; justify-content:center; color:#94A3B8;" title="Aucune image"><i data-lucide="image" style="width:16px; height:16px;"></i></div>';
+            if (!d) return placeholder;
+            const raw = String(d).trim();
+            if (!raw) return placeholder;
+            const resolvedUrl = (/^https?:\/\//i.test(raw) || raw.charAt(0) === '/')
+              ? raw
+              : (racine + 'public/assets/images/packs/' + raw);
+            const safeUrl = $('<div>').text(resolvedUrl).html();
+            const safeTitle = $('<div>').text((row.libelle_pack || 'Pack') + (row.code_pack ? ' (' + row.code_pack + ')' : '')).html();
+            return `<button type="button" class="btn-preview-pack-image" data-url="${safeUrl}" data-title="${safeTitle}" title="Cliquer pour agrandir l'image" style="width:42px; height:42px; padding:0; margin:0 auto; border-radius:8px; overflow:hidden; border:1.5px solid #CBD5E1; background:#F8FAFC; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:all 0.2s ease; box-shadow:0 1px 3px rgba(15,23,42,0.08);">
+              <img src="${safeUrl}" alt="${safeTitle}" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.style.display='none'; this.parentNode.style.cursor='default'; this.parentNode.classList.remove('btn-preview-pack-image'); this.parentNode.style.color='#94A3B8'; this.parentNode.innerHTML='<span style=&quot;font-size:10px;font-weight:700;&quot;>N/A</span>';">
+            </button>`;
+          }
+        },
         { 
           data: 'libelle_pack', 
           render: (d) => `<strong style="color:#0F172A;">${d || '-'}</strong>` 
@@ -136,7 +156,7 @@ $(function() {
           if (lastGroup !== groupKey) {
             $(rows).eq(i).before(`
               <tr class="group-header" style="background:#F1F5F9; font-weight:700; color:#1E3A5F;">
-                <td colspan="11" style="padding:10px 14px; border-top:2px solid #CBD5E1; border-bottom:1px solid #CBD5E1;">
+                <td colspan="12" style="padding:10px 14px; border-top:2px solid #CBD5E1; border-bottom:1px solid #CBD5E1;">
                   <div style="display:flex; align-items:center; gap:8px;">
                     <i data-lucide="layers" style="width:16px; height:16px; color:#1E3A5F;"></i>
                     <span>${groupKey}</span>
@@ -197,6 +217,50 @@ $(function() {
           $input.prop('checked', !isChecked);
         }
       });
+    });
+
+    // Modale d'aperçu du visuel du pack au clic
+    const $modalPackImg = $('#modalPreviewPackImage');
+    const $fullPackImg = $('#modalPackImageFull');
+    const $errPackImg = $('#modalPackImageError');
+
+    $fullPackImg.on('load', function() {
+      $errPackImg.hide();
+      $fullPackImg.show();
+    }).on('error', function() {
+      if ($fullPackImg.attr('src')) {
+        $fullPackImg.hide();
+        $errPackImg.show();
+      }
+    });
+
+    function closePackImageModal() {
+      $modalPackImg.fadeOut(150, function() {
+        $fullPackImg.attr('src', '');
+      });
+    }
+
+    $(document).on('click', '.btn-preview-pack-image', function() {
+      const url = $(this).attr('data-url');
+      const title = $(this).attr('data-title') || 'Visuel du Pack';
+      if (!url) return;
+
+      $('#modalPackImageTitle').text(title);
+      $('#modalPackImageExternal').attr('href', url);
+      $errPackImg.hide();
+      $fullPackImg.show().attr('src', url);
+      $modalPackImg.css('display', 'flex').hide().fadeIn(150);
+      if (window.lucide) lucide.createIcons();
+    });
+
+    $(document).on('click', '.close-pack-image-modal', closePackImageModal);
+    $modalPackImg.on('click', function(e) {
+      if (e.target === this) closePackImageModal();
+    });
+    $(document).on('keydown', function(e) {
+      if (e.key === 'Escape' && $modalPackImg.is(':visible')) {
+        closePackImageModal();
+      }
     });
   }
 });

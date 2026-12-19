@@ -295,6 +295,7 @@ $stats = $stats ?? [
               <tr style="background: #F8FAFC; text-align: left; color: #64748B;">
                 <th style="padding: 12px;">ID</th>
                 <th style="padding: 12px;">Code</th>
+                <th style="padding: 12px; text-align: center;">Visuel</th>
                 <th style="padding: 12px;">Désignation / Nom du Pack</th>
                 <th style="padding: 12px;">Catégorie</th>
                 <th style="padding: 12px;">Session</th>
@@ -314,5 +315,36 @@ $stats = $stats ?? [
     </div>
   </main>
 </div>
-<script src="<?= RACINE ?>public/assets/js/modules/packs.js?v=1.2"></script>
+
+<!-- MODALE D'AFFICHAGE DU VISUEL DU PACK -->
+<div class="modal-overlay" id="modalPreviewPackImage" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(5px); padding: 16px; box-sizing: border-box;">
+  <div class="modal" style="max-width: 680px; width: 100%; max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: #FFFFFF; border-radius: 16px; box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.35); overflow: hidden; border: 1px solid #E2E8F0; margin: auto;">
+    <div class="modal-header" style="flex-shrink: 0; background: linear-gradient(135deg, #1E3A5F 0%, #0F172A 100%); color: #FFFFFF; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+      <h3 class="modal-title" style="font-weight: 800; font-size: 15px; margin: 0; color: #FFFFFF; display: flex; align-items: center; gap: 10px; min-width: 0;">
+        <i data-lucide="image" style="width: 19px; height: 19px; color: #10B981; flex-shrink: 0;"></i>
+        <span id="modalPackImageTitle" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Visuel du Pack</span>
+      </h3>
+      <button type="button" class="close-pack-image-modal" style="background: rgba(255,255,255,0.14); border: none; color: #FFFFFF; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;" title="Fermer">
+        <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+      </button>
+    </div>
+
+    <div class="modal-body" style="padding: 20px; background: #F8FAFC; display: flex; align-items: center; justify-content: center; min-height: 220px; overflow: auto;">
+      <img id="modalPackImageFull" src="" alt="Visuel Pack" style="max-width: 100%; max-height: 68vh; border-radius: 12px; object-fit: contain; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12); display: block;">
+      <div id="modalPackImageError" style="display: none; text-align: center; padding: 28px 16px; color: #B91C1C;">
+        <p style="margin: 0; font-weight: 700; font-size: 14px;">Impossible d'afficher l'image depuis ce lien.</p>
+      </div>
+    </div>
+
+    <div class="modal-footer" style="padding: 14px 22px; background: #FFFFFF; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <a id="modalPackImageExternal" href="#" target="_blank" rel="noopener noreferrer" style="font-size: 13px; font-weight: 700; color: #1E3A5F; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+        <i data-lucide="external-link" style="width: 15px; height: 15px;"></i> Ouvrir le lien original
+      </a>
+      <button type="button" class="btn close-pack-image-modal" style="background: #F1F5F9; color: #334155; font-weight: 700; border-radius: 8px; padding: 8px 18px; border: 1px solid #CBD5E1; cursor: pointer; font-size: 13px;">
+        Fermer
+      </button>
+    </div>
+  </div>
+</div>
+<script src="<?= RACINE ?>public/assets/js/modules/packs.js?v=1.3"></script>
 <?php require_once __DIR__ . '/../../public/inc/footer-link.php'; ?>

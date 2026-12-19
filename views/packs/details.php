@@ -7,8 +7,10 @@ $codePack = $item['code_pack'] ?? '-';
 $prixCotisation = (float)($item['prix_cotisation_pack'] ?? 0);
 $nombreJours = (int)($item['nombre_jour_session'] ?? 0);
 $montantTotal = $prixCotisation * $nombreJours;
-$imageName = $item['image_pack'] ?? null;
-$hasImage = !empty($imageName) && file_exists(__DIR__ . '/../../public/assets/images/packs/' . $imageName);
+$imageName = trim((string)($item['image_pack'] ?? ''));
+$isExternalImage = ($imageName !== '' && preg_match('#^(https?://|/)#i', $imageName));
+$hasImage = ($imageName !== '') && ($isExternalImage || file_exists(__DIR__ . '/../../public/assets/images/packs/' . $imageName));
+$packImageUrl = $isExternalImage ? $imageName : (RACINE . 'public/assets/images/packs/' . $imageName);
 $creatorName = trim(($item['prenom_user'] ?? '') . ' ' . ($item['nom_user'] ?? ''));
 ?>
 <div class="app-layout">
@@ -179,8 +181,11 @@ $creatorName = trim(($item['prenom_user'] ?? '') . ' ' . ($item['nom_user'] ?? '
           <div class="card-premium" style="background: #FFFFFF; border-radius: 16px; padding: 20px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.05); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
             <h4 style="font-size: 12px; font-weight: 800; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 14px 0;">Visuel du Pack</h4>
             <div style="width: 100%; height: 200px; border-radius: 12px; overflow: hidden; border: 1px solid #E2E8F0; background: #F8FAFC; display: flex; align-items: center; justify-content: center;">
-              <img src="<?= RACINE ?>public/assets/images/packs/<?= htmlspecialchars($imageName) ?>" alt="<?= htmlspecialchars($libellePack) ?>" style="max-width: 100%; max-height: 100%; object-fit: contain;">
+              <img src="<?= htmlspecialchars($packImageUrl) ?>" alt="<?= htmlspecialchars($libellePack) ?>" style="max-width: 100%; max-height: 100%; object-fit: contain;" onerror="this.style.display='none'; this.parentNode.innerHTML='<span style=\'color:#94A3B8;font-size:12px;font-weight:600;\'>Aperçu indisponible</span>';">
             </div>
+            <a href="<?= htmlspecialchars($packImageUrl) ?>" target="_blank" rel="noopener noreferrer" style="margin-top: 10px; font-size: 12px; font-weight: 700; color: #1E3A5F; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
+              <i data-lucide="external-link" style="width: 13px; height: 13px;"></i> Ouvrir le lien
+            </a>
           </div>
         <?php endif; ?>
 

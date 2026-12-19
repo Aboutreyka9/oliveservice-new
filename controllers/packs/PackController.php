@@ -7,6 +7,29 @@ class PackController extends BaseController
         return new ModelPack();
     }
 
+    /**
+     * Nettoie et valide le lien URL de l'image du pack (retourne null si vide, false si invalide)
+     */
+    private function sanitizeImageUrl(?string $rawUrl): string|null|false
+    {
+        $url = trim((string)$rawUrl);
+        if ($url === '') {
+            return null;
+        }
+        if (mb_strlen($url) > 255) {
+            $this->error("Le lien de l'image ne doit pas dépasser 255 caractères.");
+            return false;
+        }
+        if (
+            !preg_match('#^(https?://|/)[^\s<>"\']+$#iu', $url)
+            && !preg_match('#^[a-zA-Z0-9._-]+\.(jpe?g|png|webp|gif|svg)$#i', $url)
+        ) {
+            $this->error("Veuillez saisir un lien d'image valide commençant par http:// ou https://.");
+            return false;
+        }
+        return $url;
+    }
+
     public function getStats(): array
     {
         $etabCode = Context::etablissement();
@@ -179,17 +202,11 @@ class PackController extends BaseController
             unset($data['montant_pack']);
         }
 
-        if (isset($_FILES['image_pack']) && $_FILES['image_pack']['error'] === UPLOAD_ERR_OK && !empty($_FILES['image_pack']['name'])) {
-            $uploadDir = __DIR__ . '/../../public/assets/images/packs/';
-            if (!is_dir($uploadDir)) {
-                @mkdir($uploadDir, 0777, true);
-            }
-            $ext = strtolower(pathinfo($_FILES['image_pack']['name'], PATHINFO_EXTENSION));
-            $filename = 'pack_' . time() . '_' . uniqid() . '.' . $ext;
-            if (move_uploaded_file($_FILES['image_pack']['tmp_name'], $uploadDir . $filename)) {
-                $data['image_pack'] = $filename;
-            }
+        $cleanImage = $this->sanitizeImageUrl($data['image_pack'] ?? null);
+        if ($cleanImage === false) {
+            return;
         }
+        $data['image_pack'] = $cleanImage;
 
         $cols = $this->model->getCon()->query("DESCRIBE packs")->fetchAll(PDO::FETCH_COLUMN);
         if (in_array('user_code', $cols)) $data['user_code'] = $userCode;
@@ -239,16 +256,12 @@ class PackController extends BaseController
             unset($data['montant_pack']);
         }
 
-        if (isset($_FILES['image_pack']) && $_FILES['image_pack']['error'] === UPLOAD_ERR_OK && !empty($_FILES['image_pack']['name'])) {
-            $uploadDir = __DIR__ . '/../../public/assets/images/packs/';
-            if (!is_dir($uploadDir)) {
-                @mkdir($uploadDir, 0777, true);
+        if (array_key_exists('image_pack', $data)) {
+            $cleanImage = $this->sanitizeImageUrl($data['image_pack']);
+            if ($cleanImage === false) {
+                return;
             }
-            $ext = strtolower(pathinfo($_FILES['image_pack']['name'], PATHINFO_EXTENSION));
-            $filename = 'pack_' . time() . '_' . uniqid() . '.' . $ext;
-            if (move_uploaded_file($_FILES['image_pack']['tmp_name'], $uploadDir . $filename)) {
-                $data['image_pack'] = $filename;
-            }
+            $data['image_pack'] = $cleanImage;
         }
 
         $cols = $this->model->getCon()->query("DESCRIBE packs")->fetchAll(PDO::FETCH_COLUMN);

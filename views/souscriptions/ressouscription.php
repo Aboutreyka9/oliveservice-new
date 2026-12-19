@@ -391,6 +391,11 @@ function loadAvailablePacks() {
           var duree = parseInt(pack.nombre_jour_session || 0);
           var totalPack = prixCotis * duree;
 
+          var rawPackImg = pack.image_pack ? String(pack.image_pack).trim() : '';
+          var packImgSrc = rawPackImg
+            ? ((/^https?:\/\//i.test(rawPackImg) || rawPackImg.charAt(0) === '/') ? rawPackImg : '<?= RACINE ?>public/assets/images/packs/' + rawPackImg)
+            : '';
+
           html += '<div class="pack-card" data-code="' + pack.code_pack + '" data-session="' + (pack.session_code || '') + '" data-zone="' + (pack.zone_code || '') + '" style="background: ' + cardBg + '; border: 2px solid ' + borderCol + '; border-radius: 14px; padding: 18px; cursor: pointer; transition: all 0.2s ease; position: relative; box-shadow: ' + shadow + ';">' +
             (isSelected ? '<div style="position: absolute; top: 12px; right: 12px; width: 24px; height: 24px; border-radius: 50%; background: #059669; color: #FFF; display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: 0 2px 6px rgba(5, 150, 105, 0.35); z-index: 2;"><i data-lucide="check" style="width: 14px; height: 14px;"></i></div>' : '') +
             '<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;' + (isSelected ? ' padding-right: 26px;' : '') + '">' +
@@ -399,7 +404,7 @@ function loadAvailablePacks() {
                 '<span style="display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; background: ' + badgeStyle.bg + '; color: ' + badgeStyle.text + '; border: 1px solid ' + badgeStyle.border + ';">' + (pack.libelle_categorie_pack || 'Catalogue') + '</span>' +
                 sessionBadge +
               '</div>' +
-              (pack.image_pack ? '<img src="<?= RACINE ?>public/assets/images/packs/' + pack.image_pack + '" style="width: 52px; height: 52px; object-fit: cover; border-radius: 10px; border: 1px solid #E2E8F0; flex-shrink: 0;">' : '<div style="width: 52px; height: 52px; background: #F1F5F9; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #64748B; flex-shrink: 0; border: 1px solid #E2E8F0;"><i data-lucide="package" style="width: 22px; height: 22px; color: #94A3B8;"></i></div>') +
+              (packImgSrc ? '<img src="' + $('<div>').text(packImgSrc).html() + '" style="width: 52px; height: 52px; object-fit: cover; border-radius: 10px; border: 1px solid #E2E8F0; flex-shrink: 0;" onerror="this.style.display=\'none\';">' : '<div style="width: 52px; height: 52px; background: #F1F5F9; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #64748B; flex-shrink: 0; border: 1px solid #E2E8F0;"><i data-lucide="package" style="width: 22px; height: 22px; color: #94A3B8;"></i></div>') +
             '</div>' +
             '<div style="grid-template-columns: 1fr 1fr; display: grid; gap: 8px; font-size: 12px; color: #475569; background: ' + (isSelected ? '#FFFFFF' : '#F8FAFC') + '; padding: 10px; border-radius: 8px; border: 1px solid #E2E8F0;">' +
               '<div><strong>Prix jour :</strong> <span style="color: #2563EB; font-weight: 800;">' + prixCotis.toLocaleString('fr-FR') + ' FCFA</span></div>' +
