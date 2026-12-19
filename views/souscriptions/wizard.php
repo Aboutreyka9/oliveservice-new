@@ -331,6 +331,37 @@ $commerciaux = $commerciaux ?? [];
   </main>
 </div>
 
+<!-- MODALE D'AGRANDISSEMENT DU VISUEL DU PACK -->
+<div class="modal-overlay" id="modalWizardPackImage" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.75); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(5px); padding: 16px; box-sizing: border-box;">
+  <div class="modal" style="max-width: 680px; width: 100%; max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: #FFFFFF; border-radius: 16px; box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.35); overflow: hidden; border: 1px solid #E2E8F0; margin: auto;">
+    <div class="modal-header" style="flex-shrink: 0; background: linear-gradient(135deg, #1E3A5F 0%, #0F172A 100%); color: #FFFFFF; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+      <h3 class="modal-title" style="font-weight: 800; font-size: 15px; margin: 0; color: #FFFFFF; display: flex; align-items: center; gap: 10px; min-width: 0;">
+        <i data-lucide="image" style="width: 19px; height: 19px; color: #10B981; flex-shrink: 0;"></i>
+        <span id="modalWizardPackImageTitle" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Visuel du Pack</span>
+      </h3>
+      <button type="button" class="close-wizard-pack-image-modal" style="background: rgba(255,255,255,0.14); border: none; color: #FFFFFF; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;" title="Fermer">
+        <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+      </button>
+    </div>
+
+    <div class="modal-body" style="padding: 20px; background: #F8FAFC; display: flex; align-items: center; justify-content: center; min-height: 220px; overflow: auto;">
+      <img id="modalWizardPackImageFull" src="" alt="Visuel Pack" style="max-width: 100%; max-height: 70vh; border-radius: 12px; object-fit: contain; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12); display: block;">
+      <div id="modalWizardPackImageError" style="display: none; text-align: center; padding: 28px 16px; color: #B91C1C;">
+        <p style="margin: 0; font-weight: 700; font-size: 14px;">Impossible d'afficher l'image depuis ce lien.</p>
+      </div>
+    </div>
+
+    <div class="modal-footer" style="padding: 14px 22px; background: #FFFFFF; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <a id="modalWizardPackImageExternal" href="#" target="_blank" rel="noopener noreferrer" style="font-size: 13px; font-weight: 700; color: #1E3A5F; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+        <i data-lucide="external-link" style="width: 15px; height: 15px;"></i> Ouvrir le lien original
+      </a>
+      <button type="button" class="btn close-wizard-pack-image-modal" style="background: #F1F5F9; color: #334155; font-weight: 700; border-radius: 8px; padding: 8px 18px; border: 1px solid #CBD5E1; cursor: pointer; font-size: 13px;">
+        Fermer
+      </button>
+    </div>
+  </div>
+</div>
+
 <script>
 var selectedPacks = [];
 
@@ -445,11 +476,7 @@ function loadPacks() {
         var html = '';
         res.data.forEach(function(pack) {
           var isSelected = selectedPacks.indexOf(pack.code_pack) !== -1;
-          var borderColor = isSelected ? '#1E3A5F' : '#E2E8F0';
-          var bgColor = isSelected ? '#F0F9FF' : '#FFFFFF';
-          var shadow = isSelected ? '0 6px 18px rgba(30, 58, 95, 0.16)' : '0 2px 6px rgba(0,0,0,0.04)';
           var badgeStyle = getCategoryBadgeStyle(pack.categorie_pack_code);
-          var sessionBadge = (!sessionCode && pack.libelle_session) ? '<span style="display: inline-block; font-size: 10px; font-weight: 700; padding: 2px 8px; border-radius: 12px; background: #F1F5F9; color: #475569; border: 1px solid #CBD5E1; margin-top: 4px;"><i data-lucide="calendar" style="width: 11px; height: 11px; display: inline; vertical-align: middle;"></i> ' + pack.libelle_session + '</span>' : '';
 
           var rawPackImg = pack.image_pack ? String(pack.image_pack).trim() : '';
           var packImgSrc = rawPackImg
@@ -459,18 +486,14 @@ function loadPacks() {
           var safeCssUrl = hasBgImg
             ? packImgSrc.replace(/['"()\\\r\n]/g, function(c) { return '%' + c.charCodeAt(0).toString(16); })
             : '';
+          var safeAttrUrl = hasBgImg ? $('<div>').text(packImgSrc).html() : '';
+          var safePackTitle = $('<div>').text((pack.libelle_pack || 'Pack') + (pack.libelle_categorie_pack ? ' — ' + pack.libelle_categorie_pack : '')).html();
 
-          html += '<div class="pack-card" data-code="' + pack.code_pack + '" data-session="' + (pack.session_code || '') + '" data-zone="' + (pack.zone_code || '') + '" style="background: ' + bgColor + '; border: 2px solid ' + borderColor + '; border-radius: 14px; padding: 18px; cursor: pointer; box-shadow: ' + shadow + '; transition: all 0.2s ease; position: relative;">' +
-            (isSelected ? '<div style="position: absolute; top: 12px; right: 12px; width: 24px; height: 24px; border-radius: 50%; background: #1E3A5F; color: #FFF; display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: 0 2px 6px rgba(30, 58, 95, 0.35); z-index: 2;"><i data-lucide="check" style="width: 14px; height: 14px;"></i></div>' : '') +
-            '<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 12px;' + (isSelected ? ' padding-right: 26px;' : '') + '">' +
-              '<div style="flex: 1; padding-right: 10px;">' +
-                '<strong style="font-size: 15px; font-weight: 800; color: #0F172A; display: block; margin-bottom: 6px; line-height: 1.3;">' + (pack.libelle_pack || 'Pack') + '</strong>' +
-                '<span style="display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; background: ' + badgeStyle.bg + '; color: ' + badgeStyle.text + '; border: 1px solid ' + badgeStyle.border + ';">' + (pack.libelle_categorie_pack || 'Catalogue') + '</span>' +
           var cardStyle = '';
           if (hasBgImg) {
             var overlay = isSelected
-              ? 'linear-gradient(180deg, rgba(6, 78, 59, 0.78) 0%, rgba(15, 23, 42, 0.48) 45%, rgba(15, 23, 42, 0.90) 100%)'
-              : 'linear-gradient(180deg, rgba(15, 23, 42, 0.74) 0%, rgba(15, 23, 42, 0.42) 45%, rgba(15, 23, 42, 0.88) 100%)';
+              ? 'linear-gradient(180deg, rgba(6, 78, 59, 0.76) 0%, rgba(15, 23, 42, 0.44) 45%, rgba(15, 23, 42, 0.88) 100%)'
+              : 'linear-gradient(180deg, rgba(15, 23, 42, 0.70) 0%, rgba(15, 23, 42, 0.38) 45%, rgba(15, 23, 42, 0.86) 100%)';
             var bgBorder = isSelected ? '2.5px solid #10B981' : '2px solid rgba(30, 58, 95, 0.25)';
             var bgShadow = isSelected
               ? '0 0 0 3px rgba(16, 185, 129, 0.28), 0 10px 24px rgba(15, 23, 42, 0.24)'
@@ -501,19 +524,29 @@ function loadPacks() {
           var montantColor = hasBgImg ? '#34D399' : '#059669';
           var checkBadgeBg = hasBgImg ? '#10B981; border: 2px solid #FFFFFF' : '#1E3A5F';
 
+          var topRightActions = '';
+          if (hasBgImg || isSelected) {
+            topRightActions = '<div style="position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 6px; z-index: 3;">' +
+              (hasBgImg
+                ? '<button type="button" class="btn-zoom-wizard-pack-img" data-url="' + safeAttrUrl + '" data-title="' + safePackTitle + '" title="Voir l\'image agrandie" style="width: 30px; height: 30px; border-radius: 8px; background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, 0.38); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3);"><i data-lucide="eye" style="width: 15px; height: 15px;"></i></button>'
+                : '') +
+              (isSelected
+                ? '<div style="width: 26px; height: 26px; border-radius: 50%; background: ' + checkBadgeBg + '; color: #FFF; display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35);"><i data-lucide="check" style="width: 14px; height: 14px;"></i></div>'
+                : '') +
+            '</div>';
+          }
+          var headerRightPad = (hasBgImg && isSelected) ? ' padding-right: 68px;' : ((hasBgImg || isSelected) ? ' padding-right: 36px;' : '');
+
           html += '<div class="pack-card" data-code="' + pack.code_pack + '" data-session="' + (pack.session_code || '') + '" data-zone="' + (pack.zone_code || '') + '" style="' + cardStyle + ' border-radius: 14px; padding: 18px; min-height: 176px; display: flex; flex-direction: column; justify-content: space-between; cursor: pointer; transition: all 0.2s ease; position: relative; overflow: hidden; box-sizing: border-box;">' +
-            (isSelected ? '<div style="position: absolute; top: 12px; right: 12px; width: 26px; height: 26px; border-radius: 50%; background: ' + checkBadgeBg + '; color: #FFF; display: flex; align-items: center; justify-content: center; font-size: 12px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.35); z-index: 2;"><i data-lucide="check" style="width: 14px; height: 14px;"></i></div>' : '') +
-            '<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px;' + (isSelected ? ' padding-right: 30px;' : '') + '">' +
+            topRightActions +
+            '<div style="display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14px;' + headerRightPad + '">' +
               '<div style="flex: 1; min-width: 0;">' +
                 '<strong style="font-size: 15.5px; font-weight: 800; color: ' + titleColor + '; ' + titleShadow + ' display: block; margin-bottom: 6px; line-height: 1.3;">' + (pack.libelle_pack || 'Pack') + '</strong>' +
                 '<span style="display: inline-block; font-size: 11px; font-weight: 700; padding: 3px 10px; border-radius: 20px; ' + catPillStyle + '">' + (pack.libelle_categorie_pack || 'Catalogue') + '</span>' +
                 (sessionBadge ? '<div style="margin-top: 4px;">' + sessionBadge + '</div>' : '') +
               '</div>' +
-              (packImgSrc ? '<img src="' + $('<div>').text(packImgSrc).html() + '" style="width: 54px; height: 54px; object-fit: cover; border-radius: 10px; border: 1px solid #E2E8F0; flex-shrink: 0;" onerror="this.style.display=\'none\';">' : '<div style="width: 54px; height: 54px; background: #F1F5F9; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #64748B; font-size: 11px; font-weight: 700; flex-shrink: 0; border: 1px solid #E2E8F0;"><i data-lucide="package" style="width: 22px; height: 22px; color: #94A3B8;"></i></div>') +
               (!hasBgImg ? '<div style="width: 48px; height: 48px; margin-left: 10px; background: #F1F5F9; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #64748B; font-size: 11px; font-weight: 700; flex-shrink: 0; border: 1px solid #E2E8F0;"><i data-lucide="package" style="width: 22px; height: 22px; color: #94A3B8;"></i></div>' : '') +
             '</div>' +
-            '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; color: #475569; background: ' + (isSelected ? '#FFFFFF' : '#F8FAFC') + '; padding: 10px; border-radius: 8px; border: 1px solid #E2E8F0;">' +
-              '<div><strong>Montant :</strong> <span style="color: #059669; font-weight: 800;">' + Number(pack.prix_cotisation_pack || 0).toLocaleString('fr-FR') + ' FCFA</span></div>' +
             '<div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; padding: 10px 12px; border-radius: 10px; ' + statsBoxStyle + '">' +
               '<div><strong>Montant :</strong> <span style="color: ' + montantColor + '; font-weight: 800;">' + Number(pack.prix_cotisation_pack || 0).toLocaleString('fr-FR') + ' FCFA</span></div>' +
               '<div><strong>Durée :</strong> ' + (pack.nombre_jour_session || 0) + ' jours</div>' +
@@ -638,7 +671,51 @@ $(document).ready(function() {
     showStep(2);
   });
 
-  $(document).on('click', '.pack-card', function() {
+  $(document).on('click', '.btn-zoom-wizard-pack-img', function(e) {
+    e.preventDefault();
+    e.stopPropagation();
+    var url = $(this).attr('data-url');
+    var title = $(this).attr('data-title') || 'Visuel du Pack';
+    if (!url) return;
+
+    $('#modalWizardPackImageTitle').text(title);
+    $('#modalWizardPackImageExternal').attr('href', url);
+    $('#modalWizardPackImageError').hide();
+    $('#modalWizardPackImageFull').show().attr('src', url);
+    $('#modalWizardPackImage').css('display', 'flex').hide().fadeIn(150);
+    if (window.lucide) lucide.createIcons();
+  });
+
+  $('#modalWizardPackImageFull').on('load', function() {
+    $('#modalWizardPackImageError').hide();
+    $(this).show();
+  }).on('error', function() {
+    if ($(this).attr('src')) {
+      $(this).hide();
+      $('#modalWizardPackImageError').show();
+    }
+  });
+
+  function closeWizardPackImageModal() {
+    $('#modalWizardPackImage').fadeOut(150, function() {
+      $('#modalWizardPackImageFull').attr('src', '');
+    });
+  }
+
+  $(document).on('click', '.close-wizard-pack-image-modal', closeWizardPackImageModal);
+  $('#modalWizardPackImage').on('click', function(e) {
+    if (e.target === this) closeWizardPackImageModal();
+  });
+  $(document).on('keydown', function(e) {
+    if (e.key === 'Escape' && $('#modalWizardPackImage').is(':visible')) {
+      closeWizardPackImageModal();
+    }
+  });
+
+  $(document).on('click', '.pack-card', function(e) {
+    if ($(e.target).closest('.btn-zoom-wizard-pack-img').length) {
+      return;
+    }
     var code = $(this).data('code');
     var packSession = $(this).data('session');
     var currentSession = $('#filter-session').val();
