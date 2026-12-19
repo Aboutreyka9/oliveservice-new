@@ -6,6 +6,8 @@ $packs = $packs ?? [];
 $souscriptions = $souscriptions ?? [];
 $stats = $stats ?? [];
 $libelleSession = $item['libelle_session'] ?? 'Session d\'Activité';
+$imageSession = trim((string)($item['image_session'] ?? ''));
+$hasImageSession = ($imageSession !== '');
 $totalCotise = (float)($stats['total_cotise'] ?? 0);
 $totalPrevu = (float)($stats['total_prevu'] ?? 0);
 $tauxProg = ($totalPrevu > 0) ? min(100, round(($totalCotise / $totalPrevu) * 100)) : 0;
@@ -42,46 +44,60 @@ $tauxProg = ($totalPrevu > 0) ? min(100, round(($totalCotise / $totalPrevu) * 10
         </div>
       </div>
 
-      <!-- CARTE SYNTHÈSE DE LA SESSION -->
-      <div class="card-premium" style="background: #FFFFFF; border-radius: 16px; padding: 28px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.05), 0 8px 10px -6px rgba(15, 23, 42, 0.01); margin-bottom: 24px; width: 100%; box-sizing: border-box;">
-        <h3 style="font-size: 14px; font-weight: 800; color: #0F172A; text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 18px 0; display: flex; align-items: center; gap: 8px; border-bottom: 2px solid #F1F5F9; padding-bottom: 10px;">
-          <i data-lucide="activity" style="width: 18px; height: 18px; color: #1E3A5F;"></i> Caractéristiques & Synthèse de la Session
-        </h3>
+      <!-- SECTION SYNTHÈSE DE LA SESSION + VISUEL -->
+      <div style="display: grid; grid-template-columns: <?= $hasImageSession ? '1fr 280px' : '1fr' ?>; gap: 24px; margin-bottom: 24px;">
+        <div class="card-premium" style="background: #FFFFFF; border-radius: 16px; padding: 28px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.05), 0 8px 10px -6px rgba(15, 23, 42, 0.01); width: 100%; box-sizing: border-box;">
+          <h3 style="font-size: 14px; font-weight: 800; color: #0F172A; text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 18px 0; display: flex; align-items: center; gap: 8px; border-bottom: 2px solid #F1F5F9; padding-bottom: 10px;">
+            <i data-lucide="activity" style="width: 18px; height: 18px; color: #1E3A5F;"></i> Caractéristiques & Synthèse de la Session
+          </h3>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px;">
-          <div>
-            <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Durée Totale Prévue</span>
-            <div style="font-size: 20px; font-weight: 800; color: #0F172A; margin-top: 4px;"><?= (int)($item['nombre_jour_session'] ?? 0) ?> Jours</div>
-            <div style="font-size: 13px; color: #64748B; margin-top: 2px; font-weight: 500;">Du <?= !empty($item['date_debut_session']) ? date('d/m/Y', strtotime($item['date_debut_session'])) : '-' ?> au <?= !empty($item['date_fin_session']) ? date('d/m/Y', strtotime($item['date_fin_session'])) : '-' ?></div>
-          </div>
+          <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px;">
+            <div>
+              <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Durée Totale Prévue</span>
+              <div style="font-size: 20px; font-weight: 800; color: #0F172A; margin-top: 4px;"><?= (int)($item['nombre_jour_session'] ?? 0) ?> Jours</div>
+              <div style="font-size: 13px; color: #64748B; margin-top: 2px; font-weight: 500;">Du <?= !empty($item['date_debut_session']) ? date('d/m/Y', strtotime($item['date_debut_session'])) : '-' ?> au <?= !empty($item['date_fin_session']) ? date('d/m/Y', strtotime($item['date_fin_session'])) : '-' ?></div>
+            </div>
 
-          <div>
-            <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Souscriptions Active</span>
-            <div style="font-size: 20px; font-weight: 800; color: #1E3A5F; margin-top: 4px;"><?= (int)($stats['total_souscriptions'] ?? 0) ?> Contrats</div>
-            <div style="font-size: 13px; color: #64748B; margin-top: 2px; font-weight: 500;">Packs rattachés : <?= count($packs) ?></div>
-          </div>
+            <div>
+              <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Souscriptions Active</span>
+              <div style="font-size: 20px; font-weight: 800; color: #1E3A5F; margin-top: 4px;"><?= (int)($stats['total_souscriptions'] ?? 0) ?> Contrats</div>
+              <div style="font-size: 13px; color: #64748B; margin-top: 2px; font-weight: 500;">Packs rattachés : <?= count($packs) ?></div>
+            </div>
 
-          <div>
-            <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Total Cotisé à ce jour</span>
-            <div style="font-size: 20px; font-weight: 800; color: #059669; margin-top: 4px;"><?= number_format($totalCotise, 0, ',', ' ') ?> FCFA</div>
-            <div style="font-size: 13px; color: #64748B; margin-top: 2px; font-weight: 600;">Taux de collecte : <strong style="color: #059669;"><?= $tauxProg ?>%</strong></div>
-          </div>
+            <div>
+              <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Total Cotisé à ce jour</span>
+              <div style="font-size: 20px; font-weight: 800; color: #059669; margin-top: 4px;"><?= number_format($totalCotise, 0, ',', ' ') ?> FCFA</div>
+              <div style="font-size: 13px; color: #64748B; margin-top: 2px; font-weight: 600;">Taux de collecte : <strong style="color: #059669;"><?= $tauxProg ?>%</strong></div>
+            </div>
 
-          <div>
-            <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Statut d'Ouverture</span>
-            <div style="margin-top: 6px;">
-              <?php if (($item['statut_session'] ?? '') === 'actif'): ?>
-                <span style="display: inline-flex; align-items: center; gap: 4px; background:#ECFDF5; color:#059669; padding:6px 14px; border-radius:20px; font-weight:800; font-size:12px; border:1px solid #A7F3D0;">
-                  <i data-lucide="check-circle" style="width: 14px; height: 14px;"></i> Session Active
-                </span>
-              <?php else: ?>
-                <span style="display: inline-flex; align-items: center; gap: 4px; background:#FEE2E2; color:#B91C1C; padding:6px 14px; border-radius:20px; font-weight:800; font-size:12px; border:1px solid #FECACA;">
-                  <i data-lucide="x-circle" style="width: 14px; height: 14px;"></i> Session Fermée
-                </span>
-              <?php endif; ?>
+            <div>
+              <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Statut d'Ouverture</span>
+              <div style="margin-top: 6px;">
+                <?php if (($item['statut_session'] ?? '') === 'actif'): ?>
+                  <span style="display: inline-flex; align-items: center; gap: 4px; background:#ECFDF5; color:#059669; padding:6px 14px; border-radius:20px; font-weight:800; font-size:12px; border:1px solid #A7F3D0;">
+                    <i data-lucide="check-circle" style="width: 14px; height: 14px;"></i> Session Active
+                  </span>
+                <?php else: ?>
+                  <span style="display: inline-flex; align-items: center; gap: 4px; background:#FEE2E2; color:#B91C1C; padding:6px 14px; border-radius:20px; font-weight:800; font-size:12px; border:1px solid #FECACA;">
+                    <i data-lucide="x-circle" style="width: 14px; height: 14px;"></i> Session Fermée
+                  </span>
+                <?php endif; ?>
+              </div>
             </div>
           </div>
         </div>
+
+        <?php if ($hasImageSession): ?>
+          <div class="card-premium" style="background: #FFFFFF; border-radius: 16px; padding: 20px; border: 1px solid #E2E8F0; box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.05); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;">
+            <h4 style="font-size: 12px; font-weight: 800; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px; margin: 0 0 12px 0;">Visuel de la Session</h4>
+            <div style="width: 100%; height: 160px; border-radius: 12px; overflow: hidden; border: 1px solid #E2E8F0; background: #F8FAFC; display: flex; align-items: center; justify-content: center;">
+              <img src="<?= htmlspecialchars($imageSession) ?>" alt="<?= htmlspecialchars($libelleSession) ?>" style="max-width: 100%; max-height: 100%; object-fit: contain;" onerror="this.style.display='none'; this.parentNode.innerHTML='<span style=\'color:#94A3B8;font-size:12px;font-weight:600;\'>Aperçu indisponible</span>';">
+            </div>
+            <a href="<?= htmlspecialchars($imageSession) ?>" target="_blank" rel="noopener noreferrer" style="margin-top: 10px; font-size: 12px; font-weight: 700; color: #1E3A5F; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
+              <i data-lucide="external-link" style="width: 13px; height: 13px;"></i> Ouvrir le lien
+            </a>
+          </div>
+        <?php endif; ?>
       </div>
 
       <!-- CARTE PACKS ASSOSIÉS -->

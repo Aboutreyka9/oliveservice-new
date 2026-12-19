@@ -35,6 +35,7 @@
             <thead>
               <tr style="background: #F8FAFC; text-align: left; color: #64748B; border-bottom: 2px solid #E2E8F0;">
                 <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px;">Réf Code</th>
+                <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; text-align: center;">Visuel</th>
                 <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px;">Libellé Session</th>
                 <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px;">Année</th>
                 <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px;">Zone</th>
@@ -63,6 +64,15 @@ $(document).ready(function() {
       { data: 'code_session', width: '130px', render: function(d) {
         if (!d) return '-';
         return '<code style="font-weight:700; color:#1E3A5F; background:#F1F5F9; padding:4px 8px; border-radius:6px; font-size:12px; border:1px solid #CBD5E1;">' + d + '</code>';
+      }},
+      { data: 'image_session', width: '64px', orderable: false, className: 'text-center', render: function(d, type, row) {
+        var placeholder = '<div style="width:40px; height:40px; margin:0 auto; border-radius:8px; background:#F8FAFC; border:1px solid #E2E8F0; display:flex; align-items:center; justify-content:center; color:#94A3B8;"><i data-lucide="image" style="width:16px; height:16px;"></i></div>';
+        if (!d) return placeholder;
+        var safeUrl = $('<div>').text(d).html();
+        var safeAlt = $('<div>').text(row.libelle_session || 'Session').html();
+        return '<div style="width:40px; height:40px; margin:0 auto; border-radius:8px; overflow:hidden; border:1px solid #CBD5E1; background:#F8FAFC; display:flex; align-items:center; justify-content:center;">' +
+               '<img src="' + safeUrl + '" alt="' + safeAlt + '" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.style.display=\'none\'; this.parentNode.style.color=\'#94A3B8\'; this.parentNode.innerHTML=\'<span style=&quot;font-size:10px;font-weight:700;&quot;>N/A</span>\';">' +
+               '</div>';
       }},
       { data: 'libelle_session', render: function(d) {
         return '<span style="font-weight:800; color:#0F172A; font-size:14px;">' + (d || '-') + '</span>';

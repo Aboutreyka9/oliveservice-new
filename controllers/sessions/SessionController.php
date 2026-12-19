@@ -7,6 +7,26 @@ class SessionController extends BaseController
         return new ModelSession();
     }
 
+    /**
+     * Nettoie et valide le lien URL de l'image de session (retourne null si vide, false si invalide)
+     */
+    private function sanitizeImageUrl(?string $rawUrl): string|null|false
+    {
+        $url = trim((string)$rawUrl);
+        if ($url === '') {
+            return null;
+        }
+        if (mb_strlen($url) > 500) {
+            $this->error("Le lien de l'image ne doit pas dépasser 500 caractères.");
+            return false;
+        }
+        if (!preg_match('#^(https?://|/)[^\s<>"\']+$#iu', $url)) {
+            $this->error("Veuillez saisir un lien d'image valide commençant par http:// ou https://.");
+            return false;
+        }
+        return $url;
+    }
+
     public function list()
     {
         $this->requirePermission('GESTIONNAIRE_MANAGE_SESSIONS');
@@ -57,6 +77,12 @@ class SessionController extends BaseController
         $this->requirePermission('GESTIONNAIRE_MANAGE_SESSIONS');
         $data = $_POST;
         unset($data['csrf_token']);
+
+        $cleanImage = $this->sanitizeImageUrl($data['image_session'] ?? null);
+        if ($cleanImage === false) {
+            return;
+        }
+        $data['image_session'] = $cleanImage;
 
         $userCode = Context::user();
         $etabCode = Context::etablissement();
@@ -117,6 +143,14 @@ class SessionController extends BaseController
 
         $data = $_POST;
         unset($data['csrf_token']);
+
+        if (array_key_exists('image_session', $data)) {
+            $cleanImage = $this->sanitizeImageUrl($data['image_session']);
+            if ($cleanImage === false) {
+                return;
+            }
+            $data['image_session'] = $cleanImage;
+        }
 
         if (!empty($data['annee_code'])) {
             $stmtAnneeCheck = $this->model->getCon()->prepare("SELECT code_annee FROM annees WHERE code_annee = ? LIMIT 1");
