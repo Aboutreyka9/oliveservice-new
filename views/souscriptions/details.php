@@ -27,6 +27,11 @@ $resolvePackImgUrl = function (?string $raw): string {
     if ($val === '') return '';
     return preg_match('#^(https?://|/)#i', $val) ? $val : (RACINE . 'public/assets/images/packs/' . $val);
 };
+$safeCssBgUrl = function (?string $raw): string {
+    $u = trim((string)$raw);
+    if ($u === '') return '';
+    return str_replace(["'", '"', '(', ')', '\\', "\r", "\n"], ['%27', '%22', '%28', '%29', '', '', ''], $u);
+};
 ?>
 <div class="app-layout">
   <?php require_once __DIR__ . '/../../public/inc/sidbar.php'; ?>
@@ -198,96 +203,185 @@ $resolvePackImgUrl = function (?string $raw): string {
       if ($imageSessionContrat === '' && !empty($packsToDisplay[0]['image_session'])) {
           $imageSessionContrat = trim((string)$packsToDisplay[0]['image_session']);
       }
+      $sessBgCss = $safeCssBgUrl($imageSessionContrat);
       ?>
-      <div class="card" style="background: #FFFFFF; border-radius: 12px; padding: 24px; border: 1px solid #E2E8F0; box-shadow: 0 1px 3px rgba(0,0,0,0.05); margin-bottom: 24px;">
-        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid #F1F5F9;">
-          <h3 style="font-size: 15px; font-weight: 800; color: #1E3A5F; margin: 0; display: flex; align-items: center; gap: 8px;">
-            <i data-lucide="package" style="width: 18px; height: 18px; color: #1E3A5F;"></i> Packs souscrits dans ce contrat
-          </h3>
+      <div class="card" style="background: #FFFFFF; border-radius: 14px; padding: 24px; border: 1px solid #E2E8F0; box-shadow: 0 4px 14px rgba(15, 23, 42, 0.04); margin-bottom: 24px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 20px; padding-bottom: 14px; border-bottom: 1px solid #F1F5F9;">
           <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
-            <?php if ($libelleSession !== '-' && $libelleSession !== ''): ?>
-              <span style="display: inline-flex; align-items: center; gap: 7px; background: #F0FDF4; color: #065F46; font-weight: 800; font-size: 12px; padding: 4px 12px 4px <?= $imageSessionContrat !== '' ? '5px' : '12px' ?>; border-radius: 20px; border: 1px solid #A7F3D0;">
-                <?php if ($imageSessionContrat !== ''): ?>
-                  <button type="button" class="btn-preview-sub-image" data-url="<?= htmlspecialchars($imageSessionContrat) ?>" data-title="Session : <?= htmlspecialchars($libelleSession) ?>" title="Cliquer pour agrandir le visuel de la session" style="width: 24px; height: 24px; padding: 0; border-radius: 50%; overflow: hidden; border: 1.5px solid #059669; background: #FFF; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                    <img src="<?= htmlspecialchars($imageSessionContrat) ?>" alt="<?= htmlspecialchars($libelleSession) ?>" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.parentNode.style.display='none';">
-                  </button>
-                <?php else: ?>
-                  <i data-lucide="clock" style="width: 13px; height: 13px; color: #059669;"></i>
-                <?php endif; ?>
-                Session : <?= htmlspecialchars($libelleSession) ?>
-              </span>
-            <?php endif; ?>
-            <span style="background: #EFF6FF; color: #1D4ED8; font-weight: 800; font-size: 12px; padding: 4px 12px; border-radius: 20px; border: 1px solid #BFDBFE;">
+            <h3 style="font-size: 15.5px; font-weight: 800; color: #1E3A5F; margin: 0; display: flex; align-items: center; gap: 8px;">
+              <i data-lucide="package" style="width: 19px; height: 19px; color: #1E3A5F;"></i> Packs souscrits dans ce contrat
+            </h3>
+            <span style="background: #EFF6FF; color: #1E3A5F; font-weight: 800; font-size: 12px; padding: 4px 12px; border-radius: 20px; border: 1px solid #BFDBFE;">
               <?= count($packsToDisplay) ?> Pack<?= count($packsToDisplay) > 1 ? 's' : '' ?>
             </span>
           </div>
+
+          <?php if ($libelleSession !== '-' && $libelleSession !== ''): ?>
+            <?php if ($sessBgCss !== ''): ?>
+              <div style="display: inline-flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 12px; background-image: linear-gradient(135deg, rgba(15, 23, 42, 0.80) 0%, rgba(4, 120, 87, 0.58) 100%), url('<?= htmlspecialchars($sessBgCss, ENT_QUOTES) ?>'); background-size: cover; background-position: center; border: 1px solid rgba(5, 150, 105, 0.35); box-shadow: 0 3px 10px rgba(15, 23, 42, 0.12);">
+                <span style="font-size: 12px; font-weight: 800; color: #FFFFFF; display: inline-flex; align-items: center; gap: 6px; text-shadow: 0 1px 2px rgba(0,0,0,0.4);">
+                  <i data-lucide="clock" style="width: 14px; height: 14px; color: #34D399;"></i>
+                  Session : <?= htmlspecialchars($libelleSession) ?> (<?= $dureeTotal ?> j)
+                </span>
+                <button type="button" class="btn-preview-sub-image" data-url="<?= htmlspecialchars($imageSessionContrat) ?>" data-title="Session : <?= htmlspecialchars($libelleSession) ?>" title="Voir l'image de la session" style="width: 24px; height: 24px; border-radius: 6px; background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.35); color: #FFFFFF; display: inline-flex; align-items: center; justify-content: center; cursor: pointer; padding: 0;">
+                  <i data-lucide="eye" style="width: 13px; height: 13px;"></i>
+                </button>
+              </div>
+            <?php else: ?>
+              <span style="display: inline-flex; align-items: center; gap: 6px; background: #F0FDF4; color: #065F46; font-weight: 800; font-size: 12px; padding: 6px 14px; border-radius: 20px; border: 1px solid #A7F3D0;">
+                <i data-lucide="clock" style="width: 14px; height: 14px; color: #059669;"></i>
+                Session : <?= htmlspecialchars($libelleSession) ?> (<?= $dureeTotal ?> j)
+              </span>
+            <?php endif; ?>
+          <?php endif; ?>
         </div>
 
         <?php if (empty($packsToDisplay)): ?>
-          <p style="color: #94A3B8; font-style: italic; text-align: center; padding: 20px 0;">Aucun pack associé à cette souscription.</p>
+          <p style="color: #94A3B8; font-style: italic; text-align: center; padding: 24px 0;">Aucun pack associé à cette souscription.</p>
         <?php else: ?>
-          <div style="width: 100%; overflow-x: auto;">
-            <table class="table" style="width: 100%; border-collapse: collapse; font-size: 14px;">
-              <thead>
-                <tr style="background: #F8FAFC; text-align: left; color: #64748B;">
-                  <th style="padding: 10px 12px; width: 68px; text-align: center;">Visuel</th>
-                  <th style="padding: 10px 12px;">Pack</th>
-                  <th style="padding: 10px 12px;">Catégorie</th>
-                  <th style="padding: 10px 12px; text-align: right;">Montant/Jour</th>
-                  <th style="padding: 10px 12px; text-align: center;">Durée Session</th>
-                  <th style="padding: 10px 12px; text-align: right;">Total Pack</th>
-                </tr>
-              </thead>
-              <tbody>
-                <?php foreach ($packsToDisplay as $p): 
-                  $cotisP = (float)($p['prix_cotisation_pack'] ?? 0);
-                  $dureeP = (int)($p['nombre_jour_session'] ?? $dureeTotal);
-                  $totalP = $cotisP * $dureeP;
-                  $pImgUrl = $resolvePackImgUrl($p['image_pack'] ?? '');
-                  $catImgUrl = trim((string)($p['image_categorie_pack'] ?? ''));
-                  $pTitle = ($p['libelle_pack'] ?? 'Pack') . (!empty($p['code_pack']) ? ' (' . $p['code_pack'] . ')' : '');
-                  $catTitle = $p['libelle_categorie_pack'] ?? 'Général';
-                ?>
-                  <tr style="border-bottom: 1px solid #F1F5F9;">
-                    <td style="padding: 10px 12px; text-align: center; vertical-align: middle;">
-                      <?php if ($pImgUrl !== ''): ?>
-                        <button type="button" class="btn-preview-sub-image" data-url="<?= htmlspecialchars($pImgUrl) ?>" data-title="<?= htmlspecialchars($pTitle) ?>" title="Cliquer pour agrandir l'image du pack" style="width: 44px; height: 44px; padding: 0; margin: 0 auto; border-radius: 8px; overflow: hidden; border: 1.5px solid #CBD5E1; background: #F8FAFC; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 1px 3px rgba(15,23,42,0.08);">
-                          <img src="<?= htmlspecialchars($pImgUrl) ?>" alt="<?= htmlspecialchars($pTitle) ?>" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.style.display='none'; this.parentNode.style.cursor='default'; this.parentNode.classList.remove('btn-preview-sub-image'); this.parentNode.innerHTML='<span style=&quot;font-size:10px;font-weight:700;color:#94A3B8;&quot;>N/A</span>';">
-                        </button>
-                      <?php else: ?>
-                        <div style="width: 44px; height: 44px; margin: 0 auto; border-radius: 8px; background: #F8FAFC; border: 1px solid #E2E8F0; display: flex; align-items: center; justify-content: center; color: #94A3B8;" title="Aucune image">
-                          <i data-lucide="image" style="width: 17px; height: 17px;"></i>
-                        </div>
-                      <?php endif; ?>
-                    </td>
-                    <td style="padding: 12px; vertical-align: middle;">
-                      <div style="font-weight: 800; color: #0F172A; display: flex; align-items: center; gap: 8px;">
-                        <i data-lucide="package-check" style="width: 16px; height: 16px; color: #1E3A5F; flex-shrink: 0;"></i>
-                        <span><?= htmlspecialchars($p['libelle_pack'] ?? 'Pack') ?></span>
-                      </div>
+          <style>
+            .sub-packs-grid {
+              display: grid;
+              grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+              gap: 18px;
+            }
+            .sub-pack-card {
+              border-radius: 14px;
+              padding: 18px;
+              min-height: 205px;
+              display: flex;
+              flex-direction: column;
+              justify-content: space-between;
+              position: relative;
+              overflow: hidden;
+              box-sizing: border-box;
+            }
+            .sub-pack-header {
+              display: flex;
+              justify-content: space-between;
+              align-items: flex-start;
+              gap: 12px;
+              margin-bottom: 16px;
+            }
+            .sub-pack-stats {
+              padding: 12px 14px;
+              border-radius: 10px;
+            }
+            @media (min-width: 768px) {
+              .sub-pack-card.is-single {
+                flex-direction: row;
+                align-items: center;
+                gap: 24px;
+                min-height: 136px;
+                padding: 20px 24px;
+              }
+              .sub-pack-card.is-single .sub-pack-header {
+                margin-bottom: 0;
+                flex: 1;
+                min-width: 0;
+              }
+              .sub-pack-card.is-single .sub-pack-stats {
+                width: 340px;
+                flex-shrink: 0;
+              }
+              .sub-pack-card.is-single.has-bg .sub-pack-stats {
+                margin-right: 42px;
+              }
+            }
+          </style>
+          <?php $isSinglePack = (count($packsToDisplay) === 1); ?>
+          <div class="sub-packs-grid">
+            <?php foreach ($packsToDisplay as $p): 
+              $cotisP = (float)($p['prix_cotisation_pack'] ?? 0);
+              $dureeP = (int)($p['nombre_jour_session'] ?? $dureeTotal);
+              $totalP = $cotisP * $dureeP;
+              $nbArticlesP = (int)($p['nombre_articles'] ?? 0);
+              $pImgUrl = $resolvePackImgUrl($p['image_pack'] ?? '');
+              $pBgCss = $safeCssBgUrl($pImgUrl);
+              $hasPackBg = ($pBgCss !== '');
+
+              $catImgUrl = trim((string)($p['image_categorie_pack'] ?? ''));
+              $catBgCss = $safeCssBgUrl($catImgUrl);
+              $hasCatBg = ($catBgCss !== '');
+
+              $pTitle = ($p['libelle_pack'] ?? 'Pack') . (!empty($p['code_pack']) ? ' (' . $p['code_pack'] . ')' : '');
+              $catTitle = $p['libelle_categorie_pack'] ?? 'Général';
+
+              if ($hasPackBg) {
+                  $cardBgStyle = "background-image: linear-gradient(180deg, rgba(15, 23, 42, 0.72) 0%, rgba(15, 23, 42, 0.36) 45%, rgba(15, 23, 42, 0.88) 100%), url('" . htmlspecialchars($pBgCss, ENT_QUOTES) . "'); background-size: cover; background-position: center; background-repeat: no-repeat; border: 1.5px solid rgba(30, 58, 95, 0.25); box-shadow: 0 8px 20px rgba(15, 23, 42, 0.14);";
+              } else {
+                  $cardBgStyle = "background: linear-gradient(145deg, #FFFFFF 0%, #F8FAFC 100%); border: 1.5px solid #E2E8F0; box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);";
+              }
+              $cardClasses = 'sub-pack-card' . ($isSinglePack ? ' is-single' : '') . ($hasPackBg ? ' has-bg' : '');
+            ?>
+              <div class="<?= $cardClasses ?>" style="<?= $cardBgStyle ?>">
+                
+                <?php if ($hasPackBg): ?>
+                  <button type="button" class="btn-preview-sub-image" data-url="<?= htmlspecialchars($pImgUrl) ?>" data-title="<?= htmlspecialchars($pTitle) ?>" title="Voir l'image agrandie du pack" style="position: absolute; top: 14px; right: 14px; width: 32px; height: 32px; border-radius: 8px; background: rgba(15, 23, 42, 0.58); backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, 0.38); color: #FFFFFF; display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; z-index: 2; box-shadow: 0 2px 6px rgba(15, 23, 42, 0.3);">
+                    <i data-lucide="eye" style="width: 16px; height: 16px;"></i>
+                  </button>
+                <?php endif; ?>
+
+                <!-- Partie haute : Nom du pack, Code & Badge Catégorie (avec image de fond si définie) -->
+                <div class="sub-pack-header" style="<?= ($hasPackBg && !$isSinglePack) ? 'padding-right: 40px;' : '' ?>">
+                  <div style="min-width: 0; flex: 1;">
+                    <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 8px;">
+                      <strong style="font-size: 16px; font-weight: 800; color: <?= $hasPackBg ? '#FFFFFF' : '#0F172A' ?>; <?= $hasPackBg ? 'text-shadow: 0 1px 3px rgba(0,0,0,0.45);' : '' ?> line-height: 1.25;">
+                        <?= htmlspecialchars($p['libelle_pack'] ?? 'Pack') ?>
+                      </strong>
                       <?php if (!empty($p['code_pack'])): ?>
-                        <div style="font-size: 11px; color: #64748B; font-family: monospace; font-weight: 700; margin-top: 2px; padding-left: 24px;"><?= htmlspecialchars($p['code_pack']) ?></div>
+                        <code style="font-size: 11px; font-weight: 700; padding: 2px 7px; border-radius: 6px; <?= $hasPackBg ? 'background: rgba(255,255,255,0.18); color: #E2E8F0; border: 1px solid rgba(255,255,255,0.28); backdrop-filter: blur(4px);' : 'background: #F1F5F9; color: #1E3A5F; border: 1px solid #CBD5E1;' ?>">
+                          <?= htmlspecialchars($p['code_pack']) ?>
+                        </code>
                       <?php endif; ?>
-                    </td>
-                    <td style="padding: 12px; vertical-align: middle;">
-                      <?php if ($catImgUrl !== ''): ?>
-                        <button type="button" class="btn-preview-sub-image" data-url="<?= htmlspecialchars($catImgUrl) ?>" data-title="Catégorie : <?= htmlspecialchars($catTitle) ?>" title="Cliquer pour agrandir le visuel de la catégorie" style="display: inline-flex; align-items: center; gap: 7px; font-size: 11px; font-weight: 700; padding: 3px 11px 3px 4px; border-radius: 20px; background: #1E3A5F; color: #FFF; border: none; cursor: pointer;">
-                          <img src="<?= htmlspecialchars($catImgUrl) ?>" alt="<?= htmlspecialchars($catTitle) ?>" style="width: 20px; height: 20px; border-radius: 50%; object-fit: cover; border: 1px solid rgba(255,255,255,0.5); flex-shrink: 0;" onerror="this.style.display='none';">
-                          <span><?= htmlspecialchars($catTitle) ?></span>
-                        </button>
-                      <?php else: ?>
-                        <span style="font-size: 11px; font-weight: 700; padding: 4px 10px; border-radius: 20px; background: #1E3A5F; color: #FFF; display: inline-block;">
-                          <?= htmlspecialchars($catTitle) ?>
-                        </span>
-                      <?php endif; ?>
-                    </td>
-                    <td style="padding: 12px; text-align: right; vertical-align: middle; font-weight: 700; color: #2563EB;"><?= number_format($cotisP, 0, ',', ' ') ?> FCFA</td>
-                    <td style="padding: 12px; text-align: center; vertical-align: middle; font-weight: 600; color: #475569;"><?= $dureeP ?> jours</td>
-                    <td style="padding: 12px; text-align: right; vertical-align: middle; font-weight: 800; color: #15803D;"><?= number_format($totalP, 0, ',', ' ') ?> FCFA</td>
-                  </tr>
-                <?php endforeach; ?>
-              </tbody>
-            </table>
+                    </div>
+
+                    <?php if ($hasCatBg): ?>
+                      <button type="button" class="btn-preview-sub-image" data-url="<?= htmlspecialchars($catImgUrl) ?>" data-title="Catégorie : <?= htmlspecialchars($catTitle) ?>" title="Voir l'image de la catégorie" style="display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 800; padding: 5px 12px; border-radius: 20px; background-image: linear-gradient(135deg, rgba(15, 23, 42, 0.78) 0%, rgba(30, 58, 95, 0.60) 100%), url('<?= htmlspecialchars($catBgCss, ENT_QUOTES) ?>'); background-size: cover; background-position: center; color: #FFFFFF; border: 1px solid rgba(255, 255, 255, 0.42); cursor: pointer; box-shadow: 0 2px 6px rgba(15,23,42,0.2);">
+                        <i data-lucide="tag" style="width: 12px; height: 12px; color: #34D399;"></i>
+                        <span style="text-shadow: 0 1px 2px rgba(0,0,0,0.45);"><?= htmlspecialchars($catTitle) ?></span>
+                      </button>
+                    <?php else: ?>
+                      <span style="display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-weight: 700; padding: 4px 11px; border-radius: 20px; <?= $hasPackBg ? 'background: rgba(255, 255, 255, 0.18); backdrop-filter: blur(6px); color: #FFFFFF; border: 1px solid rgba(255, 255, 255, 0.32);' : 'background: #1E3A5F; color: #FFFFFF;' ?>">
+                        <i data-lucide="tag" style="width: 11px; height: 11px; color: #34D399;"></i>
+                        <?= htmlspecialchars($catTitle) ?>
+                      </span>
+                    <?php endif; ?>
+                  </div>
+
+                  <?php if (!$hasPackBg): ?>
+                    <div style="width: 44px; height: 44px; border-radius: 10px; background: #EFF6FF; border: 1px solid #BFDBFE; color: #1E3A5F; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
+                      <i data-lucide="package-check" style="width: 22px; height: 22px;"></i>
+                    </div>
+                  <?php endif; ?>
+                </div>
+
+                <!-- Partie basse : Encart financier dépoli -->
+                <div class="sub-pack-stats" style="<?= $hasPackBg ? 'background: rgba(15, 23, 42, 0.50); backdrop-filter: blur(8px); color: #F1F5F9; border: 1px solid rgba(255, 255, 255, 0.20);' : 'background: #F8FAFC; color: #475569; border: 1px solid #E2E8F0;' ?>">
+                  <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 12px; padding-bottom: 8px; margin-bottom: 8px; border-bottom: 1px dashed <?= $hasPackBg ? 'rgba(255,255,255,0.22)' : '#CBD5E1' ?>;">
+                    <div>
+                      <span style="opacity: 0.85;">Montant / j :</span>
+                      <strong style="display: block; font-size: 13.5px; font-weight: 800; color: <?= $hasPackBg ? '#34D399' : '#059669' ?>; margin-top: 2px;">
+                        <?= number_format($cotisP, 0, ',', ' ') ?> FCFA
+                      </strong>
+                    </div>
+                    <div style="text-align: right;">
+                      <span style="opacity: 0.85;">Durée<?= $nbArticlesP > 0 ? ' • Articles' : '' ?> :</span>
+                      <strong style="display: block; font-size: 13px; font-weight: 700; color: <?= $hasPackBg ? '#FFFFFF' : '#0F172A' ?>; margin-top: 2px;">
+                        <?= $dureeP ?> j<?= $nbArticlesP > 0 ? ' • ' . $nbArticlesP . ' art.' : '' ?>
+                      </strong>
+                    </div>
+                  </div>
+                  <div style="display: flex; justify-content: space-between; align-items: center; font-size: 12.5px;">
+                    <span style="font-weight: 700; opacity: 0.9;">Total Pack :</span>
+                    <strong style="font-size: 15px; font-weight: 900; color: <?= $hasPackBg ? '#34D399' : '#1E3A5F' ?>;">
+                      <?= number_format($totalP, 0, ',', ' ') ?> FCFA
+                    </strong>
+                  </div>
+                </div>
+
+              </div>
+            <?php endforeach; ?>
           </div>
         <?php endif; ?>
       </div>
