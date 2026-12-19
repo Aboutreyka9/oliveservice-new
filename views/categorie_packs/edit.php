@@ -51,6 +51,47 @@ $title = $isEdit ? 'Éditer la Catégorie de Pack' : 'Nouvelle Catégorie de Pac
                 <input type="text" name="libelle_categorie_pack" class="form-control" style="width: 100%; box-sizing: border-box; padding: 12px 16px; font-size: 14px; font-weight: 600; border-radius: 10px; border: 1px solid #CBD5E1; outline: none; background: #F8FAFC; color: #0F172A;" value="<?= htmlspecialchars($item['libelle_categorie_pack'] ?? '') ?>" required placeholder="ex: Pack Alimentaire">
               </div>
 
+              <?php $existingCatImageUrl = trim((string)($item['image_categorie_pack'] ?? '')); ?>
+              <div class="form-group" style="width: 100%; box-sizing: border-box;">
+                <label for="image-cat-pack-url" style="display: flex; align-items: center; gap: 6px; font-weight: 700; font-size: 13px; color: #334155; margin-bottom: 8px;">
+                  <i data-lucide="link-2" style="width: 15px; height: 15px; color: #1E3A5F;"></i>
+                  Lien de l'Image de la Catégorie <span style="color: #64748B; font-weight: 500; font-size: 12px;">(URL directe - Optionnel)</span>
+                </label>
+                <input
+                  type="url"
+                  name="image_categorie_pack"
+                  id="image-cat-pack-url"
+                  class="form-control"
+                  maxlength="500"
+                  style="width: 100%; box-sizing: border-box; padding: 12px 16px; font-size: 14px; font-weight: 500; color: #0F172A; border-radius: 10px; border: 1px solid #CBD5E1; outline: none; background: #F8FAFC;"
+                  value="<?= htmlspecialchars($existingCatImageUrl) ?>"
+                  placeholder="https://exemple.com/images/categorie-pack.jpg"
+                >
+
+                <div id="preview-cat-pack-wrapper" style="margin-top: 12px; <?= $existingCatImageUrl !== '' ? '' : 'display: none;' ?>">
+                  <div style="position: relative; display: inline-block; padding: 6px; background: #F8FAFC; border: 1px dashed #CBD5E1; border-radius: 10px; min-width: 140px;">
+                    <img
+                      id="preview-cat-pack-image"
+                      src="<?= htmlspecialchars($existingCatImageUrl) ?>"
+                      alt="Aperçu visuel catégorie"
+                      style="max-height: 120px; max-width: 280px; border-radius: 8px; object-fit: cover; display: block;"
+                    >
+                    <div id="preview-cat-pack-error" style="display: none; padding: 16px 14px; color: #B91C1C; background: #FEF2F2; border-radius: 8px; font-size: 12px; font-weight: 700;">
+                      Impossible de charger l'image à partir de ce lien
+                    </div>
+                    <span id="preview-cat-pack-badge" style="position: absolute; top: 12px; left: 12px; font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 6px; background: #1E3A5F; color: #FFFFFF;">
+                      <?= $existingCatImageUrl !== '' ? 'Visuel actuel' : 'Aperçu' ?>
+                    </span>
+                    <button
+                      type="button"
+                      id="btn-clear-cat-pack-image"
+                      style="position: absolute; top: 10px; right: 10px; background: #EF4444; color: white; border: none; width: 24px; height: 24px; border-radius: 50%; display: flex; align-items: center; justify-content: center; cursor: pointer; box-shadow: 0 2px 4px rgba(0,0,0,0.2); font-weight: bold;"
+                      title="Retirer le lien de l'image"
+                    >&times;</button>
+                  </div>
+                </div>
+              </div>
+
               <div class="form-group" style="width: 100%; box-sizing: border-box;">
                 <label style="display: block; font-weight: 700; font-size: 13px; color: #334155; margin-bottom: 8px;">
                   Description
@@ -90,6 +131,61 @@ $(document).ready(function() {
       'border-color': '#CBD5E1',
       'box-shadow': 'none'
     });
+  });
+
+  var previewTimer = null;
+  var $imgInput = $('#image-cat-pack-url');
+  var $previewWrap = $('#preview-cat-pack-wrapper');
+  var $previewImg = $('#preview-cat-pack-image');
+  var $previewErr = $('#preview-cat-pack-error');
+  var $previewBadge = $('#preview-cat-pack-badge');
+
+  $previewImg.on('load', function() {
+    $previewErr.hide();
+    $previewImg.show();
+    $previewBadge.show();
+  }).on('error', function() {
+    if ($.trim($imgInput.val()) !== '') {
+      $previewImg.hide();
+      $previewBadge.hide();
+      $previewErr.show();
+    }
+  });
+
+  function updateCatImagePreview(isInitial) {
+    var url = $.trim($imgInput.val());
+    if (!url) {
+      $previewWrap.hide();
+      $previewImg.attr('src', '');
+      $previewErr.hide();
+      return;
+    }
+    if (!/^https?:\/\/.+/i.test(url) && url.charAt(0) !== '/') {
+      $previewWrap.show();
+      $previewImg.hide();
+      $previewBadge.hide();
+      $previewErr.text('Le lien doit commencer par http:// ou https://').show();
+      return;
+    }
+    $previewErr.text("Impossible de charger l'image à partir de ce lien").hide();
+    if (!isInitial) {
+      $previewBadge.text('Aperçu');
+    }
+    $previewWrap.show();
+    if ($previewImg.attr('src') !== url) {
+      $previewImg.attr('src', url);
+    }
+  }
+
+  $imgInput.on('input change', function() {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(function() {
+      updateCatImagePreview(false);
+    }, 250);
+  });
+
+  $('#btn-clear-cat-pack-image').on('click', function() {
+    $imgInput.val('').trigger('change');
   });
 
   $('#form-cat-pack').on('submit', function(e) {

@@ -35,6 +35,7 @@
             <thead>
               <tr style="background: #F8FAFC; text-align: left; color: #64748B; border-bottom: 2px solid #E2E8F0;">
                 <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px;">ID</th>
+                <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; text-align: center;">Visuel</th>
                 <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px;">Nom de la Catégorie</th>
                 <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px;">Description</th>
                 <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; text-align: center;">Statut</th>
@@ -50,6 +51,37 @@
   </main>
 </div>
 
+<!-- MODALE D'AFFICHAGE DU VISUEL DE LA CATÉGORIE -->
+<div class="modal-overlay" id="modalPreviewCatImage" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(5px); padding: 16px; box-sizing: border-box;">
+  <div class="modal" style="max-width: 680px; width: 100%; max-height: calc(100vh - 32px); display: flex; flex-direction: column; background: #FFFFFF; border-radius: 16px; box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.35); overflow: hidden; border: 1px solid #E2E8F0; margin: auto;">
+    <div class="modal-header" style="flex-shrink: 0; background: linear-gradient(135deg, #1E3A5F 0%, #0F172A 100%); color: #FFFFFF; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center; gap: 12px;">
+      <h3 class="modal-title" style="font-weight: 800; font-size: 15px; margin: 0; color: #FFFFFF; display: flex; align-items: center; gap: 10px; min-width: 0;">
+        <i data-lucide="image" style="width: 19px; height: 19px; color: #10B981; flex-shrink: 0;"></i>
+        <span id="modalCatImageTitle" style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">Visuel de la Catégorie</span>
+      </h3>
+      <button type="button" class="close-cat-image-modal" style="background: rgba(255,255,255,0.14); border: none; color: #FFFFFF; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: 8px; flex-shrink: 0;" title="Fermer">
+        <i data-lucide="x" style="width: 18px; height: 18px;"></i>
+      </button>
+    </div>
+
+    <div class="modal-body" style="padding: 20px; background: #F8FAFC; display: flex; align-items: center; justify-content: center; min-height: 220px; overflow: auto;">
+      <img id="modalCatImageFull" src="" alt="Visuel Catégorie" style="max-width: 100%; max-height: 68vh; border-radius: 12px; object-fit: contain; box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12); display: block;">
+      <div id="modalCatImageError" style="display: none; text-align: center; padding: 28px 16px; color: #B91C1C;">
+        <p style="margin: 0; font-weight: 700; font-size: 14px;">Impossible d'afficher l'image depuis ce lien.</p>
+      </div>
+    </div>
+
+    <div class="modal-footer" style="padding: 14px 22px; background: #FFFFFF; border-top: 1px solid #E2E8F0; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <a id="modalCatImageExternal" href="#" target="_blank" rel="noopener noreferrer" style="font-size: 13px; font-weight: 700; color: #1E3A5F; text-decoration: none; display: inline-flex; align-items: center; gap: 6px;">
+        <i data-lucide="external-link" style="width: 15px; height: 15px;"></i> Ouvrir le lien original
+      </a>
+      <button type="button" class="btn close-cat-image-modal" style="background: #F1F5F9; color: #334155; font-weight: 700; border-radius: 8px; padding: 8px 18px; border: 1px solid #CBD5E1; cursor: pointer; font-size: 13px;">
+        Fermer
+      </button>
+    </div>
+  </div>
+</div>
+
 <script>
 $(document).ready(function() {
   var table = $('#table-categorie-packs').DataTable({
@@ -58,6 +90,15 @@ $(document).ready(function() {
     autoWidth: false,
     columns: [
       { data: 'id_categorie_pack', defaultContent: '-', width: '50px' },
+      { data: 'image_categorie_pack', width: '64px', orderable: false, className: 'text-center', render: function(d, type, row) {
+        var placeholder = '<div style="width:40px; height:40px; margin:0 auto; border-radius:8px; background:#F8FAFC; border:1px solid #E2E8F0; display:flex; align-items:center; justify-content:center; color:#94A3B8;" title="Aucune image"><i data-lucide="image" style="width:16px; height:16px;"></i></div>';
+        if (!d) return placeholder;
+        var safeUrl = $('<div>').text(d).html();
+        var safeTitle = $('<div>').text(row.libelle_categorie_pack || 'Catégorie de Pack').html();
+        return '<button type="button" class="btn-preview-cat-image" data-url="' + safeUrl + '" data-title="' + safeTitle + '" title="Cliquer pour agrandir l\'image" style="width:42px; height:42px; padding:0; margin:0 auto; border-radius:8px; overflow:hidden; border:1.5px solid #CBD5E1; background:#F8FAFC; display:flex; align-items:center; justify-content:center; cursor:pointer; transition:all 0.2s ease; box-shadow:0 1px 3px rgba(15,23,42,0.08);">' +
+               '<img src="' + safeUrl + '" alt="' + safeTitle + '" style="width:100%; height:100%; object-fit:cover; display:block;" onerror="this.style.display=\'none\'; this.parentNode.style.cursor=\'default\'; this.parentNode.classList.remove(\'btn-preview-cat-image\'); this.parentNode.style.color=\'#94A3B8\'; this.parentNode.innerHTML=\'<span style=&quot;font-size:10px;font-weight:700;&quot;>N/A</span>\';">' +
+               '</button>';
+      }},
       { data: 'libelle_categorie_pack', render: function(d) {
         return '<span style="font-weight:800; color:#0F172A; font-size:14px;">' + (d || '-') + '</span>';
       }},
@@ -94,6 +135,49 @@ $(document).ready(function() {
     ],
     language: { url: '<?= RACINE ?>json/datatables-i18n-fr-FR.json' },
     drawCallback: function() { if (window.lucide) lucide.createIcons(); }
+  });
+
+  var $modalImg = $('#modalPreviewCatImage');
+  var $fullImg = $('#modalCatImageFull');
+  var $errImg = $('#modalCatImageError');
+
+  $fullImg.on('load', function() {
+    $errImg.hide();
+    $fullImg.show();
+  }).on('error', function() {
+    if ($fullImg.attr('src')) {
+      $fullImg.hide();
+      $errImg.show();
+    }
+  });
+
+  function closeCatImageModal() {
+    $modalImg.fadeOut(150, function() {
+      $fullImg.attr('src', '');
+    });
+  }
+
+  $(document).on('click', '.btn-preview-cat-image', function() {
+    var url = $(this).attr('data-url');
+    var title = $(this).attr('data-title') || 'Visuel de la Catégorie';
+    if (!url) return;
+
+    $('#modalCatImageTitle').text(title);
+    $('#modalCatImageExternal').attr('href', url);
+    $errImg.hide();
+    $fullImg.show().attr('src', url);
+    $modalImg.css('display', 'flex').hide().fadeIn(150);
+    if (window.lucide) lucide.createIcons();
+  });
+
+  $(document).on('click', '.close-cat-image-modal', closeCatImageModal);
+  $modalImg.on('click', function(e) {
+    if (e.target === this) closeCatImageModal();
+  });
+  $(document).on('keydown', function(e) {
+    if (e.key === 'Escape' && $modalImg.is(':visible')) {
+      closeCatImageModal();
+    }
   });
 
   $(document).on('change', '.toggle-statut-cat-pack', function() {

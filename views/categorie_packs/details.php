@@ -91,6 +91,18 @@
           </div>
 
           <div style="display: flex; flex-direction: column; gap: 18px;">
+            <?php $catImageUrl = trim((string)($item['image_categorie_pack'] ?? '')); ?>
+            <?php if ($catImageUrl !== ''): ?>
+            <div style="text-align: center; padding-bottom: 14px; border-bottom: 1px solid #F1F5F9;">
+              <div style="width: 100%; height: 150px; border-radius: 12px; overflow: hidden; border: 1px solid #E2E8F0; background: #F8FAFC; display: flex; align-items: center; justify-content: center;">
+                <img src="<?= htmlspecialchars($catImageUrl) ?>" alt="<?= htmlspecialchars($item['libelle_categorie_pack'] ?? 'Catégorie') ?>" style="max-width: 100%; max-height: 100%; object-fit: contain;" onerror="this.style.display='none'; this.parentNode.innerHTML='<span style=\'color:#94A3B8;font-size:12px;font-weight:600;\'>Aperçu indisponible</span>';">
+              </div>
+              <a href="<?= htmlspecialchars($catImageUrl) ?>" target="_blank" rel="noopener noreferrer" style="margin-top: 8px; font-size: 12px; font-weight: 700; color: #1E3A5F; text-decoration: none; display: inline-flex; align-items: center; gap: 4px;">
+                <i data-lucide="external-link" style="width: 13px; height: 13px;"></i> Ouvrir le lien
+              </a>
+            </div>
+            <?php endif; ?>
+
             <div>
               <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px; display: block; margin-bottom: 4px;">Libellé de la catégorie</span>
               <span style="font-size: 15px; font-weight: 800; color: #0F172A;"><?= htmlspecialchars($item['libelle_categorie_pack'] ?? '-') ?></span>

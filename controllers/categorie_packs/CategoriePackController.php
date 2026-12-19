@@ -7,6 +7,26 @@ class CategoriePackController extends BaseController
         return new ModelCategoriePack();
     }
 
+    /**
+     * Nettoie et valide le lien URL de l'image de catégorie (retourne null si vide, false si invalide)
+     */
+    private function sanitizeImageUrl(?string $rawUrl): string|null|false
+    {
+        $url = trim((string)$rawUrl);
+        if ($url === '') {
+            return null;
+        }
+        if (mb_strlen($url) > 500) {
+            $this->error("Le lien de l'image ne doit pas dépasser 500 caractères.");
+            return false;
+        }
+        if (!preg_match('#^(https?://|/)[^\s<>"\']+$#iu', $url)) {
+            $this->error("Veuillez saisir un lien d'image valide commençant par http:// ou https://.");
+            return false;
+        }
+        return $url;
+    }
+
     public function list()
     {
         $this->requirePermission('GESTIONNAIRE_MANAGE_CATEGORIE_PACKS');
@@ -35,6 +55,12 @@ class CategoriePackController extends BaseController
         $this->requirePermission('GESTIONNAIRE_MANAGE_CATEGORIE_PACKS');
         $data = $_POST;
         unset($data['csrf_token']);
+
+        $cleanImage = $this->sanitizeImageUrl($data['image_categorie_pack'] ?? null);
+        if ($cleanImage === false) {
+            return;
+        }
+        $data['image_categorie_pack'] = $cleanImage;
 
         if (!empty($data['libelle_categorie_pack'])) {
             if (!$this->checkUnique('categorie_packs', 'libelle_categorie_pack', $data['libelle_categorie_pack'], 'Catégorie de pack')) return;
@@ -76,6 +102,14 @@ class CategoriePackController extends BaseController
         if (!$id) { $this->error('Identifiant invalide'); return; }
         $data = $_POST;
         unset($data['csrf_token']);
+
+        if (array_key_exists('image_categorie_pack', $data)) {
+            $cleanImage = $this->sanitizeImageUrl($data['image_categorie_pack']);
+            if ($cleanImage === false) {
+                return;
+            }
+            $data['image_categorie_pack'] = $cleanImage;
+        }
 
         if (!empty($data['libelle_categorie_pack'])) {
             if (!$this->checkUnique('categorie_packs', 'libelle_categorie_pack', $data['libelle_categorie_pack'], 'Catégorie de pack', 'id_categorie_pack', $id)) return;
