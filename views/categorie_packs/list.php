@@ -16,7 +16,7 @@
               Catégories de Packs
             </h1>
             <p style="color: #64748B; font-size: 13px; margin: 4px 0 0 0; font-weight: 500;">
-              Gestion et catégorisation des familles de packs (Alimentaire, Électroménager, Événementiel, etc.)
+              Gestion et catégorisation des familles de packs 
             </p>
           </div>
         </div>
@@ -35,7 +35,6 @@
             <thead>
               <tr style="background: #F8FAFC; text-align: left; color: #64748B; border-bottom: 2px solid #E2E8F0;">
                 <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px;">ID</th>
-                <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px;">Code</th>
                 <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px;">Nom de la Catégorie</th>
                 <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px;">Description</th>
                 <th style="padding: 14px 16px; font-weight: 800; text-transform: uppercase; font-size: 11px; letter-spacing: 0.5px; text-align: center;">Statut</th>
@@ -59,10 +58,6 @@ $(document).ready(function() {
     autoWidth: false,
     columns: [
       { data: 'id_categorie_pack', defaultContent: '-', width: '50px' },
-      { data: 'code_categorie_pack', width: '130px', render: function(d) {
-        if (!d) return '-';
-        return '<code style="font-weight:700; color:#1E3A5F; background:#F1F5F9; padding:4px 8px; border-radius:6px; font-size:12px; border: 1px solid #E2E8F0;">' + d + '</code>';
-      }},
       { data: 'libelle_categorie_pack', render: function(d) {
         return '<span style="font-weight:800; color:#0F172A; font-size:14px;">' + (d || '-') + '</span>';
       }},
