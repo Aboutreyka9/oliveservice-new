@@ -165,13 +165,13 @@ $(document).ready(function() {
         return '<span style="display:inline-flex; align-items:center; gap:4px; padding:4px 12px; border-radius:20px; font-weight:800; font-size:12px; background:#FEF3C7; color:#B45309; border:1px solid #FDE68A;">' +
                '<i data-lucide="clock" style="width:13px; height:13px;"></i> En attente</span>';
       }},
-      { data: null, width: '210px', orderable: false, className: 'text-end', render: function(d) {
-        var html = '<div style="display:flex; justify-content:flex-end; gap:6px;">';
+      { data: null, width: '100px', orderable: false, className: 'text-end', render: function(d) {
+        var html = '<div style="display:flex; justify-content:flex-end; align-items:center; gap:6px;">';
         if (canManage && d.code_souscription) {
-          html += '<a href="' + window.RACINE + 'distribution/formulaire?souscription=' + encodeURIComponent(d.code_souscription) + '" class="btn" style="background:linear-gradient(135deg, #059669 0%, #047857 100%); color:#FFFFFF; font-weight:800; border-radius:8px; padding:6px 12px; text-decoration:none; display:inline-flex; align-items:center; gap:4px; font-size:12px;" title="Distribuer les packs"><i data-lucide="package-check" style="width:14px;height:14px;"></i> Distribuer</a>';
+          html += '<a href="' + window.RACINE + 'distribution/formulaire?souscription=' + encodeURIComponent(d.code_souscription) + '" class="btn" style="background:linear-gradient(135deg, #059669 0%, #047857 100%); color:#FFFFFF; border-radius:8px; width:34px; height:34px; padding:0; text-decoration:none; display:inline-flex; align-items:center; justify-content:center;" title="Distribuer les packs" aria-label="Distribuer les packs"><i data-lucide="package-check" style="width:16px;height:16px;"></i></a>';
         }
         if (d.editSouscriptionId) {
-          html += '<a href="' + window.RACINE + 'souscription/details/' + d.editSouscriptionId + '" class="btn" style="background:#F1F5F9; color:#1E3A5F; font-weight:700; border-radius:8px; padding:6px 12px; text-decoration:none; border:1px solid #CBD5E1; display:inline-flex; align-items:center; gap:4px; font-size:12px;" title="Voir le contrat"><i data-lucide="eye" style="width:14px;height:14px;"></i> Contrat</a>';
+          html += '<a href="' + window.RACINE + 'souscription/details/' + d.editSouscriptionId + '" class="btn" style="background:#F1F5F9; color:#1E3A5F; border-radius:8px; width:34px; height:34px; padding:0; text-decoration:none; border:1px solid #CBD5E1; display:inline-flex; align-items:center; justify-content:center;" title="Voir le contrat" aria-label="Voir le contrat"><i data-lucide="eye" style="width:16px;height:16px;"></i></a>';
         }
         html += '</div>';
         return html;
@@ -235,17 +235,17 @@ $(document).ready(function() {
         html += '</div>';
         return html;
       }},
-      { data: null, width: '250px', orderable: false, render: function(d) {
+      { data: null, width: '130px', orderable: false, render: function(d) {
         var editId = d.editId || d.id_distribution;
         var isLocked = parseInt(d.verrouille_distribution || 0, 10) === 1;
         var html = '<div style="display:flex; justify-content:flex-end; align-items:center; gap:6px;">';
         if (isLocked) {
-          html += '<span style="background:#F1F5F9; color:#64748B; font-weight:700; border-radius:8px; padding:6px 10px; border:1px solid #E2E8F0; display:inline-flex; align-items:center; gap:4px; font-size:11.5px; cursor:not-allowed;" title="Modification bloquée"><i data-lucide="lock" style="width:13px;height:13px;"></i> Verrouillée</span>';
+          html += '<span style="background:#F1F5F9; color:#64748B; border-radius:8px; width:34px; height:34px; padding:0; border:1px solid #E2E8F0; display:inline-flex; align-items:center; justify-content:center; cursor:not-allowed;" title="Distribution verrouillée (modification bloquée)" aria-label="Distribution verrouillée"><i data-lucide="lock" style="width:15px;height:15px;"></i></span>';
         } else if (canManage) {
-          html += '<a href="' + window.RACINE + 'distribution/edition/' + editId + '" class="btn" style="background:#F1F5F9; color:#1E3A5F; font-weight:700; border-radius:8px; padding:6px 12px; text-decoration:none; border:1px solid #CBD5E1; display:inline-flex; align-items:center; gap:4px; font-size:12px;" title="Modifier"><i data-lucide="edit" style="width:14px;height:14px;"></i> Éditer</a>';
-          html += '<button type="button" class="btn btn-lock-distribution" data-id="' + d.id_distribution + '" data-code="' + $('<div>').text(d.code_distribution || '').html() + '" style="background:#FEF3C7; color:#92400E; font-weight:800; border-radius:8px; padding:6px 11px; border:1px solid #FDE68A; display:inline-flex; align-items:center; gap:4px; font-size:12px; cursor:pointer;" title="Verrouiller définitivement"><i data-lucide="lock" style="width:13px;height:13px;"></i> Verrouiller</button>';
+          html += '<a href="' + window.RACINE + 'distribution/edition/' + editId + '" class="btn" style="background:#F1F5F9; color:#1E3A5F; border-radius:8px; width:34px; height:34px; padding:0; text-decoration:none; border:1px solid #CBD5E1; display:inline-flex; align-items:center; justify-content:center;" title="Modifier" aria-label="Modifier"><i data-lucide="edit" style="width:15px;height:15px;"></i></a>';
+          html += '<button type="button" class="btn btn-lock-distribution" data-id="' + d.id_distribution + '" data-code="' + $('<div>').text(d.code_distribution || '').html() + '" style="background:#FEF3C7; color:#92400E; border-radius:8px; width:34px; height:34px; padding:0; border:1px solid #FDE68A; display:inline-flex; align-items:center; justify-content:center; cursor:pointer;" title="Verrouiller définitivement" aria-label="Verrouiller définitivement"><i data-lucide="lock" style="width:15px;height:15px;"></i></button>';
         }
-        html += '<a href="' + window.RACINE + 'distribution/details/' + editId + '" class="btn" style="background:#1E3A5F; color:#FFFFFF; font-weight:700; border-radius:8px; padding:6px 12px; text-decoration:none; display:inline-flex; align-items:center; gap:4px; font-size:12px;" title="Voir PV"><i data-lucide="eye" style="width:14px;height:14px;"></i> Détails</a>' +
+        html += '<a href="' + window.RACINE + 'distribution/details/' + editId + '" class="btn" style="background:#1E3A5F; color:#FFFFFF; border-radius:8px; width:34px; height:34px; padding:0; text-decoration:none; display:inline-flex; align-items:center; justify-content:center;" title="Voir le PV" aria-label="Voir le PV"><i data-lucide="eye" style="width:15px;height:15px;"></i></a>' +
                 '</div>';
         return html;
       }, className: 'text-end' }
