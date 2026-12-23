@@ -99,6 +99,39 @@ $countWithdrawn = (int)($countWithdrawn ?? 0);
   </main>
 </div>
 
+<!-- MODALE DE CONFIRMATION DE VERROUILLAGE DÉFINITIF -->
+<div class="modal-overlay" id="modalLockDistribution" style="display: none; position: fixed; inset: 0; background: rgba(15, 23, 42, 0.72); z-index: 99999; align-items: center; justify-content: center; backdrop-filter: blur(5px); padding: 16px; box-sizing: border-box;">
+  <div class="modal" style="max-width: 480px; width: 100%; background: #FFFFFF; border-radius: 16px; box-shadow: 0 25px 50px -12px rgba(15, 23, 42, 0.35); overflow: hidden; border: 1px solid #E2E8F0; margin: auto;">
+    <div class="modal-header" style="background: linear-gradient(135deg, #1E3A5F 0%, #0F172A 100%); color: #FFFFFF; padding: 18px 22px; display: flex; justify-content: space-between; align-items: center;">
+      <h3 class="modal-title" style="font-weight: 800; font-size: 15px; margin: 0; color: #FFFFFF; display: flex; align-items: center; gap: 10px;">
+        <i data-lucide="lock" style="width: 18px; height: 18px; color: #FBBF24;"></i> Verrouiller la distribution
+      </h3>
+      <button type="button" class="close-lock-dist-modal" style="background: rgba(255,255,255,0.14); border: none; color: #FFFFFF; cursor: pointer; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px;" title="Fermer">
+        <i data-lucide="x" style="width: 16px; height: 16px;"></i>
+      </button>
+    </div>
+
+    <div class="modal-body" style="padding: 22px;">
+      <p style="margin: 0 0 12px 0; font-size: 14px; color: #0F172A; font-weight: 700;">
+        Confirmez-vous le verrouillage définitif de la distribution <code id="lock-dist-code" style="background:#F1F5F9; color:#1E3A5F; padding:2px 8px; border-radius:6px; border:1px solid #CBD5E1;">-</code> ?
+      </p>
+      <div style="background: #FEF3C7; border: 1px solid #FDE68A; color: #92400E; padding: 12px 14px; border-radius: 10px; font-size: 13px; line-height: 1.5; font-weight: 600;">
+        Une fois verrouillée, cette distribution ne pourra plus être modifiée ni annulée (action irréversible).
+      </div>
+      <input type="hidden" id="lock-dist-id" value="">
+    </div>
+
+    <div class="modal-footer" style="padding: 14px 22px; background: #F8FAFC; border-top: 1px solid #E2E8F0; display: flex; justify-content: flex-end; gap: 10px;">
+      <button type="button" class="btn close-lock-dist-modal" style="background: #FFFFFF; color: #475569; font-weight: 700; border-radius: 8px; padding: 9px 16px; border: 1px solid #CBD5E1; cursor: pointer; font-size: 13px;">
+        Annuler
+      </button>
+      <button type="button" id="btn-confirm-lock-dist" class="btn" style="background: linear-gradient(135deg, #D97706 0%, #B45309 100%); color: #FFFFFF; font-weight: 800; border-radius: 8px; padding: 9px 18px; border: none; cursor: pointer; font-size: 13px; display: inline-flex; align-items: center; gap: 6px; box-shadow: 0 4px 10px rgba(180, 83, 9, 0.25);">
+        <i data-lucide="lock" style="width: 15px; height: 15px;"></i> Confirmer le verrouillage
+      </button>
+    </div>
+  </div>
+</div>
+
 <script>
 $(document).ready(function() {
   var canManage = (window.AppConfig && typeof window.AppConfig.can === 'function') ? window.AppConfig.can('GESTIONNAIRE_MANAGE_DISTRIBUTIONS') : false;
@@ -179,7 +212,7 @@ $(document).ready(function() {
         if (!d) return '-';
         return '<span style="font-size:12px; color:#475569; font-weight:600;">' + d + '</span>';
       }},
-      { data: 'statut_distribution', className: 'text-center', width: '110px', render: function(d) {
+      { data: 'statut_distribution', className: 'text-center', width: '140px', render: function(d, type, row) {
         var style = 'background:#FEF3C7; color:#B45309; border:1px solid #FDE68A;';
         var icon = 'clock';
         var libelle = 'En attente';
@@ -192,14 +225,25 @@ $(document).ready(function() {
           icon = 'x-circle';
           libelle = 'Annulée'; 
         }
-        return '<span style="display:inline-flex; align-items:center; gap:4px; padding:4px 12px; border-radius:20px; font-weight:800; font-size:12px; ' + style + '">' +
-               '<i data-lucide="' + icon + '" style="width:13px; height:13px;"></i> ' + libelle + '</span>';
+        var html = '<div style="display:flex; flex-direction:column; align-items:center; gap:4px;">' +
+                   '<span style="display:inline-flex; align-items:center; gap:4px; padding:4px 12px; border-radius:20px; font-weight:800; font-size:12px; ' + style + '">' +
+                   '<i data-lucide="' + icon + '" style="width:13px; height:13px;"></i> ' + libelle + '</span>';
+        if (parseInt(row.verrouille_distribution || 0, 10) === 1) {
+          var lockTitle = row.locked_at_fmt ? ('Verrouillée le ' + row.locked_at_fmt) : 'Verrouillée';
+          html += '<span title="' + lockTitle + '" style="display:inline-flex; align-items:center; gap:3px; padding:2px 8px; border-radius:12px; font-weight:800; font-size:10.5px; background:#0F172A; color:#F8FAFC;"><i data-lucide="lock" style="width:10px; height:10px; color:#FBBF24;"></i> Verrouillée</span>';
+        }
+        html += '</div>';
+        return html;
       }},
-      { data: null, width: '170px', orderable: false, render: function(d) {
+      { data: null, width: '250px', orderable: false, render: function(d) {
         var editId = d.editId || d.id_distribution;
-        var html = '<div style="display:flex; justify-content:flex-end; gap:6px;">';
-        if (canManage) {
+        var isLocked = parseInt(d.verrouille_distribution || 0, 10) === 1;
+        var html = '<div style="display:flex; justify-content:flex-end; align-items:center; gap:6px;">';
+        if (isLocked) {
+          html += '<span style="background:#F1F5F9; color:#64748B; font-weight:700; border-radius:8px; padding:6px 10px; border:1px solid #E2E8F0; display:inline-flex; align-items:center; gap:4px; font-size:11.5px; cursor:not-allowed;" title="Modification bloquée"><i data-lucide="lock" style="width:13px;height:13px;"></i> Verrouillée</span>';
+        } else if (canManage) {
           html += '<a href="' + window.RACINE + 'distribution/edition/' + editId + '" class="btn" style="background:#F1F5F9; color:#1E3A5F; font-weight:700; border-radius:8px; padding:6px 12px; text-decoration:none; border:1px solid #CBD5E1; display:inline-flex; align-items:center; gap:4px; font-size:12px;" title="Modifier"><i data-lucide="edit" style="width:14px;height:14px;"></i> Éditer</a>';
+          html += '<button type="button" class="btn btn-lock-distribution" data-id="' + d.id_distribution + '" data-code="' + $('<div>').text(d.code_distribution || '').html() + '" style="background:#FEF3C7; color:#92400E; font-weight:800; border-radius:8px; padding:6px 11px; border:1px solid #FDE68A; display:inline-flex; align-items:center; gap:4px; font-size:12px; cursor:pointer;" title="Verrouiller définitivement"><i data-lucide="lock" style="width:13px;height:13px;"></i> Verrouiller</button>';
         }
         html += '<a href="' + window.RACINE + 'distribution/details/' + editId + '" class="btn" style="background:#1E3A5F; color:#FFFFFF; font-weight:700; border-radius:8px; padding:6px 12px; text-decoration:none; display:inline-flex; align-items:center; gap:4px; font-size:12px;" title="Voir PV"><i data-lucide="eye" style="width:14px;height:14px;"></i> Détails</a>' +
                 '</div>';
@@ -259,6 +303,68 @@ $(document).ready(function() {
 
   $('.btn-dist-tab').on('click', function() {
     switchDistTab($(this).data('tab'));
+  });
+
+  var $modalLock = $('#modalLockDistribution');
+
+  function closeLockDistModal() {
+    $modalLock.fadeOut(150);
+  }
+
+  $(document).on('click', '.btn-lock-distribution', function() {
+    var id = $(this).data('id');
+    var code = $(this).data('code') || ('#' + id);
+    $('#lock-dist-id').val(id);
+    $('#lock-dist-code').text(code);
+    $modalLock.css('display', 'flex').hide().fadeIn(150);
+    if (window.lucide) lucide.createIcons();
+  });
+
+  $(document).on('click', '.close-lock-dist-modal', closeLockDistModal);
+  $modalLock.on('click', function(e) {
+    if (e.target === this) closeLockDistModal();
+  });
+  $(document).on('keydown', function(e) {
+    if (e.key === 'Escape' && $modalLock.is(':visible')) {
+      closeLockDistModal();
+    }
+  });
+
+  $('#btn-confirm-lock-dist').on('click', function() {
+    var id = $('#lock-dist-id').val();
+    if (!id) return;
+    var $btn = $(this);
+    var origHtml = $btn.html();
+    $btn.prop('disabled', true).html('<i data-lucide="loader" style="width:15px;height:15px;animation:spin 1s linear infinite;"></i> Verrouillage...');
+    if (window.lucide) lucide.createIcons();
+
+    $.ajax({
+      url: '<?= RACINE ?>distribution/verrouiller',
+      type: 'POST',
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      data: {
+        id: id,
+        csrf_token: '<?= Validator::generateCsrfToken() ?>'
+      },
+      dataType: 'json',
+      success: function(res) {
+        $btn.prop('disabled', false).html(origHtml);
+        if (window.lucide) lucide.createIcons();
+        if (res.status === 1 || res.success) {
+          closeLockDistModal();
+          if (window.toastr) toastr.success(res.message || 'Distribution verrouillée');
+          tableRetire.ajax.reload(null, false);
+        } else {
+          if (window.toastr) toastr.error(res.message || 'Erreur lors du verrouillage');
+        }
+      },
+      error: function(xhr) {
+        $btn.prop('disabled', false).html(origHtml);
+        if (window.lucide) lucide.createIcons();
+        var msg = (xhr.responseJSON && xhr.responseJSON.message) ? xhr.responseJSON.message : 'Erreur réseau lors du verrouillage';
+        if (window.toastr) toastr.error(msg);
+      }
+    });
   });
 });
 </script>

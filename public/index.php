@@ -198,6 +198,7 @@ $route->addRoute('/distribution/apiList', ['DistributionController', 'apiList'])
 $route->addRoute('/distribution/add', ['DistributionController', 'add']);
 $route->addRoute('/distribution/edit', ['DistributionController', 'edit']);
 $route->addRoute('/distribution/changer', ['DistributionController', 'changer']);
+$route->addRoute('/distribution/verrouiller', ['DistributionController', 'verrouiller']);
 $route->addRoute('/distribution/details/{param}', ['DistributionController', 'details']);
 $route->addRoute('/distribution/edition/{param}', ['DistributionController', 'edition']);
 $route->addRoute('/distribution/formulaire', ['DistributionController', 'formulaire']);

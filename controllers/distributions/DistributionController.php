@@ -56,6 +56,8 @@ class DistributionController extends BaseController
             $data[] = array_merge($d, [
                 'id' => $id,
                 'editId' => $idCrypte,
+                'verrouille_distribution' => (int)($d['verrouille_distribution'] ?? 0),
+                'locked_at_fmt' => !empty($d['locked_at_distribution']) ? date('d/m/Y H:i', strtotime($d['locked_at_distribution'])) : null,
                 'nom_client_complet' => trim(($d['nom_client'] ?? '')),
                 'nom_livreur_complet' => trim(($d['nom_livreur'] ?? '') . ' ' . ($d['prenom_livreur'] ?? '')),
                 'date_distribution_effectuee' => $dateFmt
@@ -236,9 +238,13 @@ class DistributionController extends BaseController
             $this->error('Distribution introuvable ou non autorisée');
             return;
         }
+        if ((int)($existing['verrouille_distribution'] ?? 0) === 1) {
+            $this->error('Cette distribution est verrouillée et ne peut plus être modifiée.');
+            return;
+        }
 
         $data = $_POST;
-        unset($data['csrf_token']);
+        unset($data['csrf_token'], $data['verrouille_distribution'], $data['locked_at_distribution'], $data['locked_by_user_code']);
 
         $data['updated_at_distribution'] = date('Y-m-d H:i:s');
         $cols = $this->model->getCon()->query("DESCRIBE distributions")->fetchAll(PDO::FETCH_COLUMN);
@@ -260,6 +266,10 @@ class DistributionController extends BaseController
                 $this->error('Distribution introuvable');
                 return;
             }
+            if ((int)($item['verrouille_distribution'] ?? 0) === 1) {
+                $this->error('Cette distribution est verrouillée et ne peut plus être modifiée.');
+                return;
+            }
             if ($this->model->toggleStatus($id)) {
                 $this->success('Statut mis à jour avec succès!', ['reload' => true]);
             } else {
@@ -267,6 +277,45 @@ class DistributionController extends BaseController
             }
         } else {
             $this->error('Distribution introuvable');
+        }
+    }
+
+    /**
+     * Verrouille définitivement une distribution afin d'empêcher toute modification ultérieure
+     */
+    public function verrouiller()
+    {
+        $this->requirePost(true);
+        $this->requirePermission('GESTIONNAIRE_MANAGE_DISTRIBUTIONS');
+
+        $id = (int)$this->post('id');
+        if ($id <= 0) {
+            $this->error('Identifiant de distribution invalide.');
+            return;
+        }
+
+        $item = $this->model->getById($id);
+        if (!$item || $item['etablissement_code'] !== Context::etablissement() || $item['zone_code'] !== Context::zone() || $item['annee_code'] !== Context::annee()) {
+            $this->error('Distribution introuvable ou non autorisée.');
+            return;
+        }
+
+        if ((int)($item['verrouille_distribution'] ?? 0) === 1) {
+            $this->success('Cette distribution est déjà verrouillée.', ['already_locked' => true]);
+            return;
+        }
+
+        $updated = $this->model->update([
+            'verrouille_distribution' => 1,
+            'locked_at_distribution' => date('Y-m-d H:i:s'),
+            'locked_by_user_code' => Context::user(),
+            'updated_at_distribution' => date('Y-m-d H:i:s'),
+        ], $id);
+
+        if ($updated) {
+            $this->success('Distribution verrouillée définitivement. Toute modification est désormais bloquée.');
+        } else {
+            $this->error('Erreur lors du verrouillage de la distribution.');
         }
     }
 
@@ -340,6 +389,10 @@ class DistributionController extends BaseController
             $item = $this->model->getById($id);
             if (!$item || $item['etablissement_code'] !== Context::etablissement() || $item['zone_code'] !== Context::zone() || $item['annee_code'] !== Context::annee()) {
                 header('Location: ' . RACINE . 'distribution/list'); exit();
+            }
+            if ((int)($item['verrouille_distribution'] ?? 0) === 1) {
+                $this->renderForbidden("Cette distribution est verrouillée et ne peut plus être modifiée.");
+                return;
             }
             $encryptedId = $this->validator->crypter($id);
         } catch (Exception $e) {

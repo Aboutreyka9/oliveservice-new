@@ -66,10 +66,15 @@ $distributionPacks = $distributionPacks ?? [];
 
           <div>
             <span style="font-size: 11px; font-weight: 700; color: #64748B; text-transform: uppercase; letter-spacing: 0.5px;">Statut Distribution</span>
-            <div style="margin-top: 6px;">
+            <div style="margin-top: 6px; display: flex; flex-wrap: wrap; gap: 6px; align-items: center;">
               <span style="display: inline-flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 20px; font-weight: 800; font-size: 12px; background: #ECFDF5; color: #059669; border: 1px solid #A7F3D0;">
                 <i data-lucide="check-circle" style="width: 14px; height: 14px;"></i> <?= htmlspecialchars($item['statut_distribution'] ?? 'valide') ?>
               </span>
+              <?php if ((int)($item['verrouille_distribution'] ?? 0) === 1): ?>
+                <span style="display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: 20px; font-weight: 800; font-size: 12px; background: #0F172A; color: #F8FAFC;">
+                  <i data-lucide="lock" style="width: 13px; height: 13px; color: #FBBF24;"></i> Verrouillée
+                </span>
+              <?php endif; ?>
             </div>
           </div>
         </div>
