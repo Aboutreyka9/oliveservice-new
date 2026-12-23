@@ -10,23 +10,55 @@ class DistributionController extends BaseController
     public function list()
     {
         $this->requirePermission('GESTIONNAIRE_MANAGE_DISTRIBUTIONS');
-        $this->loadView('../views/distributions/list.php');
+        $pendingItems = $this->model->getPendingWithdrawals();
+        $withdrawnItems = $this->model->getAllWithDetails();
+        $tab = trim((string)($_GET['tab'] ?? 'attente'));
+        if (!in_array($tab, ['attente', 'retire'], true)) {
+            $tab = 'attente';
+        }
+        $this->loadView('../views/distributions/list.php', [
+            'activeTab' => $tab,
+            'countPending' => count($pendingItems),
+            'countWithdrawn' => count($withdrawnItems)
+        ]);
     }
 
     public function apiList()
     {
         $this->requirePermission('GESTIONNAIRE_MANAGE_DISTRIBUTIONS');
+        $tab = trim((string)($_GET['tab'] ?? 'retire'));
+
+        if ($tab === 'attente') {
+            $items = $this->model->getPendingWithdrawals();
+            $data = [];
+            foreach ($items as $s) {
+                $idSous = (int)$s['id_souscription'];
+                $data[] = array_merge($s, [
+                    'id' => $idSous,
+                    'editSouscriptionId' => $this->validator->crypter($idSous),
+                    'nom_client_complet' => trim((string)($s['nom_client'] ?? '')),
+                    'montant_solde' => (float)($s['montant_total_prevu'] ?? 0)
+                ]);
+            }
+            $this->json(['data' => $data]);
+            return;
+        }
+
         $items = $this->model->getAllWithDetails();
         $data = [];
 
         foreach ($items as $d) {
             $id = $d['id_distribution'];
             $idCrypte = $this->validator->crypter($id);
+            $rawDate = $d['date_distribution_effectuee'] ?? ($d['created_at_distribution'] ?? null);
+            $dateFmt = !empty($rawDate) ? date('d/m/Y H:i', strtotime($rawDate)) : '-';
+
             $data[] = array_merge($d, [
                 'id' => $id,
                 'editId' => $idCrypte,
                 'nom_client_complet' => trim(($d['nom_client'] ?? '')),
-                'nom_livreur_complet' => trim(($d['nom_livreur'] ?? '') . ' ' . ($d['prenom_livreur'] ?? ''))
+                'nom_livreur_complet' => trim(($d['nom_livreur'] ?? '') . ' ' . ($d['prenom_livreur'] ?? '')),
+                'date_distribution_effectuee' => $dateFmt
             ]);
         }
         $this->json(['data' => $data]);

@@ -55,11 +55,13 @@ $agents = $agents ?? [];
               <label style="display: block; font-weight: 700; font-size: 13px; color: #334155; margin-bottom: 8px;">
                 Souscription Client Soldée <span style="color: #EF4444;">*</span>
               </label>
+              <?php $preselectedSous = !$isEdit ? trim((string)($_GET['souscription'] ?? '')) : ''; ?>
               <select name="souscription_code" id="select-souscription" class="form-control select2" style="width: 100%; box-sizing: border-box;" required <?= $isEdit ? 'disabled' : '' ?>>
                 <option value="">-- Sélectionner une souscription soldée --</option>
                 <?php foreach ($souscriptions as $s): ?>
+                  <?php $isSelectedSous = (($item['souscription_code'] ?? '') === $s['code_souscription']) || ($preselectedSous !== '' && $preselectedSous === $s['code_souscription']); ?>
                   <option value="<?= htmlspecialchars($s['code_souscription']) ?>" 
-                          <?= ($item['souscription_code'] ?? '') === $s['code_souscription'] ? 'selected' : '' ?>>
+                          <?= $isSelectedSous ? 'selected' : '' ?>>
                     <?= htmlspecialchars($s['code_souscription']) ?> - <?= htmlspecialchars($s['nom_client'] ?? 'Client') ?> (<?= htmlspecialchars($s['telephone_client'] ?? '') ?>) - <?= number_format((float)($s['montant_total_prevu'] ?? 0), 0, ',', ' ') ?> FCFA [SOLDE]
                   </option>
                 <?php endforeach; ?>

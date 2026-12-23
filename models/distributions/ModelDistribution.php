@@ -42,6 +42,47 @@ class ModelDistribution extends BaseModel
     }
 
     /**
+     * Récupère les souscriptions intégralement soldées en attente de retrait
+     */
+    public function getPendingWithdrawals(): array
+    {
+        try {
+            $sql = "
+                SELECT s.id_souscription, s.code_souscription, s.client_code, s.zone_code,
+                       s.etablissement_code, s.annee_code, s.session_code, s.statut_souscription,
+                       s.statut_distribution, s.montant_total_prevu, s.montant_total_cotise,
+                       s.created_at_souscription, s.updated_at_souscription,
+                       c.nom_client, c.telephone_client,
+                       z.libelle_zone,
+                       sess.libelle_session,
+                       GROUP_CONCAT(DISTINCT p.libelle_pack SEPARATOR ', ') as libelle_pack
+                FROM souscriptions s
+                LEFT JOIN clients c ON c.code_client = s.client_code
+                LEFT JOIN zones z ON z.code_zone = s.zone_code
+                LEFT JOIN sessions sess ON sess.code_session = s.session_code
+                LEFT JOIN pack_souscriptions ps ON ps.souscription_code = s.code_souscription
+                LEFT JOIN packs p ON p.code_pack = ps.pack_code
+                WHERE s.statut_souscription = 'solde'
+                  AND (s.statut_distribution != 'valide' OR s.statut_distribution IS NULL)
+            ";
+            $params = [];
+            $conds = [];
+            Context::applyTripleFilter('s', $conds, $params, false);
+            if (!empty($conds)) {
+                $sql .= " AND " . implode(' AND ', $conds);
+            }
+            $sql .= " GROUP BY s.id_souscription ORDER BY COALESCE(s.updated_at_souscription, s.created_at_souscription) DESC";
+
+            $stmt = $this->getCon()->prepare($sql);
+            $stmt->execute($params);
+            return $stmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
+        } catch (Exception $e) {
+            error_log("ModelDistribution::getPendingWithdrawals error: " . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
      * Récupère la liste des packs et le cumul d'articles attendus pour une souscription donnée
      */
     public function getPacksDetailsForSouscription(string $souscriptionCode): array
