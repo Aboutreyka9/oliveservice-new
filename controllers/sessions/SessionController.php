@@ -109,6 +109,17 @@ class SessionController extends BaseController
             return;
         }
 
+        $libelle = trim((string)($data['libelle_session'] ?? ''));
+        if ($libelle === '') {
+            $this->error("Le libellé de la session est obligatoire.");
+            return;
+        }
+        $data['libelle_session'] = $libelle;
+
+        if (!$this->assertUniqueLibelle($libelle, $anneeCode, $zoneCode, $etabCode)) {
+            return;
+        }
+
         if (empty($data['code_session'])) {
             $data['code_session'] = $this->validator->generateCode('sessions', 'code_session', 'SES-', 8);
         }
@@ -159,6 +170,21 @@ class SessionController extends BaseController
                 $this->error("L'année d'activité sélectionnée est invalide ou introuvable.");
                 return;
             }
+        }
+
+        $libelle = array_key_exists('libelle_session', $data)
+            ? trim((string)$data['libelle_session'])
+            : trim((string)($existing['libelle_session'] ?? ''));
+        if ($libelle === '') {
+            $this->error("Le libellé de la session est obligatoire.");
+            return;
+        }
+        $data['libelle_session'] = $libelle;
+
+        $targetAnnee = !empty($data['annee_code']) ? trim((string)$data['annee_code']) : ($existing['annee_code'] ?? '');
+        $targetZone = !empty($data['zone_code']) ? trim((string)$data['zone_code']) : ($existing['zone_code'] ?? '');
+        if (!$this->assertUniqueLibelle($libelle, $targetAnnee, $targetZone, $existing['etablissement_code'], $id)) {
+            return;
         }
 
         $data['updated_at_session'] = date('Y-m-d H:i:s');
@@ -308,5 +334,35 @@ class SessionController extends BaseController
             'annees' => $annees,
             'zones' => $zones
         ]);
+    }
+
+    /**
+     * Vérifie qu'aucune session n'utilise déjà le même libellé dans la même année, zone et établissement.
+     */
+    private function assertUniqueLibelle(string $libelle, string $anneeCode, string $zoneCode, string $etabCode, int $excludeId = 0): bool
+    {
+        $sql = "
+            SELECT id_session
+            FROM sessions
+            WHERE LOWER(TRIM(libelle_session)) = LOWER(TRIM(?))
+              AND annee_code = ?
+              AND etablissement_code = ?
+              AND COALESCE(zone_code, '') = ?
+        ";
+        $params = [$libelle, $anneeCode, $etabCode, $zoneCode];
+        if ($excludeId > 0) {
+            $sql .= " AND id_session != ?";
+            $params[] = $excludeId;
+        }
+        $sql .= " LIMIT 1";
+
+        $stmt = $this->model->getCon()->prepare($sql);
+        $stmt->execute($params);
+        if ($stmt->fetch()) {
+            $this->error("Une session avec le libellé « {$libelle} » existe déjà pour cette année et cette zone.");
+            return false;
+        }
+
+        return true;
     }
 }
