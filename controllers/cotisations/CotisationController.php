@@ -28,6 +28,7 @@ class CotisationController extends BaseController
         $params = [];
         $conds = [];
         Context::applyTripleFilter('c', $conds, $params, true, false);
+        Context::applySessionFilter('c', $conds, $params);
 
         if (!empty($dateDebut)) {
             $conds[] = "DATE(c.date_cautisation) >= ?";
@@ -96,6 +97,7 @@ class CotisationController extends BaseController
         $params = [];
         $conds = [];
         Context::applyTripleFilter('c', $conds, $params, true, false);
+        Context::applySessionFilter('c', $conds, $params);
 
         if (!empty($dateDebut)) {
             $conds[] = "DATE(c.date_cautisation) >= ?";

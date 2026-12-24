@@ -25,6 +25,7 @@ class ModelCotisation extends BaseModel
             $params = [];
             $conds = [];
             Context::applyTripleFilter('c', $conds, $params, true, false);
+            Context::applySessionFilter('s', $conds, $params);
             if (!empty($conds)) $sql .= " AND " . implode(' AND ', $conds);
             $sql .= " ORDER BY c.date_cautisation DESC, c.id_cautisation_client DESC";
 
@@ -71,6 +72,13 @@ class ModelCotisation extends BaseModel
             $data['zone_code'] = $data['zone_code'] ?? Context::zone();
             $data['annee_code'] = $data['annee_code'] ?? Context::annee();
             $data['user_code'] = $data['user_code'] ?? Context::user();
+            if (empty($data['session_code']) && !empty($data['souscription_code'])) {
+                $stmtS = $this->getCon()->prepare("SELECT session_code FROM souscriptions WHERE code_souscription = ? LIMIT 1");
+                $stmtS->execute([$data['souscription_code']]);
+                $data['session_code'] = $stmtS->fetchColumn() ?: (Context::session() ?: null);
+            } elseif (empty($data['session_code'])) {
+                $data['session_code'] = Context::session() ?: null;
+            }
 
             if (empty($data['etablissement_code']) || empty($data['zone_code']) || empty($data['annee_code']) || empty($data['user_code'])) {
                 throw new Exception("Champs obligatoires manquants pour l'insertion de la cotisation (zone, année, établissement ou utilisateur null).");

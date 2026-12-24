@@ -179,6 +179,7 @@ class DepenseController extends BaseController
             'montant_depense' => $montant,
             'periode_depense' => !empty($data['periode_depense']) ? $data['periode_depense'] : (!empty($data['date_depense']) ? $data['date_depense'] . ' ' . date('H:i:s') : date('Y-m-d H:i:s')),
             'annee_code' => $anneeCode,
+            'session_code' => !empty($data['session_code']) ? trim($data['session_code']) : (Context::session() ?: null),
             'etablissement_code' => $etabCode,
             'zone_code' => $zoneCode,
             'user_code' => $userCode,

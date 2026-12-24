@@ -189,7 +189,8 @@ class AnneeController extends BaseController
     {
         $this->requireAuth();
         $this->requirePost(false);
-        $code = trim($this->post('code_annee') ?? '');
+        $code = trim((string)($this->post('code_annee') ?? ''));
+        $sessionCode = trim((string)($this->post('code_session') ?? ''));
         if (empty($code)) {
             $this->error('Code de l\'année d\'activité requis.');
             return;
@@ -210,17 +211,43 @@ class AnneeController extends BaseController
             return;
         }
 
-        if (!in_array($annee['statut_annee'], ['actif', 'cloture'], true)) {
-            $this->error('Vous ne pouvez basculer que vers l\'exercice actif ou un exercice clôturé.');
+        $allowedStatuts = Context::isCommercial() ? ['actif', 'planifie'] : ['actif', 'planifie', 'cloture'];
+        if (!in_array($annee['statut_annee'], $allowedStatuts, true)) {
+            $this->error(Context::isCommercial()
+                ? 'Vous ne pouvez basculer que vers l\'année active ou une année planifiée.'
+                : 'Vous ne pouvez basculer que vers un exercice actif, planifié ou clôturé.');
             return;
+        }
+
+        $sessionLibelle = 'Toutes les sessions';
+        if ($sessionCode !== '') {
+            $stmtSess = $db->prepare("
+                SELECT code_session, libelle_session 
+                FROM sessions 
+                WHERE code_session = ? AND annee_code = ?
+                LIMIT 1
+            ");
+            $stmtSess->execute([$sessionCode, $annee['code_annee']]);
+            $sessRow = $stmtSess->fetch(PDO::FETCH_ASSOC);
+            if (!$sessRow) {
+                $this->error('Session introuvable pour cette année d\'activité.');
+                return;
+            }
+            $sessionCode = $sessRow['code_session'];
+            $sessionLibelle = $sessRow['libelle_session'];
         }
 
         $_SESSION['annee_active_code'] = $annee['code_annee'];
         $_SESSION['annee_active_libelle'] = $annee['libelle_annee'];
+        $_SESSION['session_active_code'] = $sessionCode;
+        $_SESSION['session_active_libelle'] = $sessionLibelle;
 
-        $this->success("Exercice basculé sur " . $annee['libelle_annee'] . " avec succès.", [
+        $displayLabel = $annee['libelle_annee'] . ($sessionCode !== '' ? ' • ' . $sessionLibelle : ' (Toutes sessions)');
+        $this->success("Contexte basculé sur " . $displayLabel . " avec succès.", [
             'code' => $annee['code_annee'],
             'libelle' => $annee['libelle_annee'],
+            'session_code' => $sessionCode,
+            'session_libelle' => $sessionLibelle,
             'statut' => $annee['statut_annee']
         ]);
     }

@@ -43,6 +43,50 @@ class Context
         return $_SESSION['annee_active_libelle'] ?? 'Exercice';
     }
 
+    public static function session(): string
+    {
+        if (!array_key_exists('session_active_code', $_SESSION)) {
+            $anneeCode = self::annee();
+            if (!empty($anneeCode)) {
+                try {
+                    $db = (new Database())->getCon();
+                    $sql = "SELECT code_session, libelle_session FROM sessions WHERE annee_code = ? AND statut_session = 'actif'";
+                    $params = [$anneeCode];
+                    if (self::etablissement()) {
+                        $sql .= " AND etablissement_code = ?";
+                        $params[] = self::etablissement();
+                    }
+                    if (self::zone()) {
+                        $sql .= " AND zone_code = ?";
+                        $params[] = self::zone();
+                    }
+                    $sql .= " ORDER BY id_session DESC LIMIT 1";
+                    $stmt = $db->prepare($sql);
+                    $stmt->execute($params);
+                    $activeSess = $stmt->fetch(PDO::FETCH_ASSOC);
+                    if ($activeSess && !empty($activeSess['code_session'])) {
+                        $_SESSION['session_active_code'] = $activeSess['code_session'];
+                        $_SESSION['session_active_libelle'] = $activeSess['libelle_session'];
+                        return $activeSess['code_session'];
+                    }
+                } catch (\Throwable $e) {
+                    // Erreur silencieuse
+                }
+            }
+            $_SESSION['session_active_code'] = '';
+            $_SESSION['session_active_libelle'] = 'Toutes les sessions';
+        }
+        return (string)($_SESSION['session_active_code'] ?? '');
+    }
+
+    public static function sessionLibelle(): string
+    {
+        if (!array_key_exists('session_active_libelle', $_SESSION)) {
+            self::session();
+        }
+        return (string)($_SESSION['session_active_libelle'] ?? 'Toutes les sessions');
+    }
+
     public static function etablissement(): string
     {
         return $_SESSION['etablissement_active_code'] ?? '';
@@ -286,6 +330,20 @@ class Context
     }
 
     /**
+     * Applique le filtre sur la session active si une session précise est sélectionnée dans la navbar
+     */
+    public static function applySessionFilter(string $tableAlias, ?array &$conditions, array &$params, string $colName = 'session_code'): void
+    {
+        $conditions = $conditions ?? [];
+        $sessionCode = self::session();
+        if (!empty($sessionCode)) {
+            $prefix = !empty($tableAlias) ? rtrim($tableAlias, '.') . '.' : '';
+            $conditions[] = "{$prefix}{$colName} = ?";
+            $params[] = $sessionCode;
+        }
+    }
+
+    /**
      * Retourne une clause SQL complète avec les 3 filtres
      */
     public static function getTripleFilterSQL(string $tableAlias = '', array &$params = [], string $conjunction = 'AND', bool $applyUserScope = false, bool $userFieldAsCommercial = true): string
@@ -302,6 +360,7 @@ class Context
     {
         $map = [
             'annee_code' => self::annee(),
+            'session_code' => self::session(),
             'etablissement_code' => self::etablissement(),
             'zone_code' => self::zone(),
             'user_code' => self::user(),

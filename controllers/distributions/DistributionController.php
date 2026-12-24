@@ -177,6 +177,7 @@ class DistributionController extends BaseController
             'zone_code' => $sous['zone_code'] ?? $zoneCode,
             'observation_distribution' => trim($data['observation_distribution'] ?? ''),
             'annee_code' => $anneeCode,
+            'session_code' => $sous['session_code'] ?? (Context::session() ?: null),
             'statut_distribution' => 'valide',
             'created_at_distribution' => date('Y-m-d H:i:s'),
             'etablissement_code' => $etabCode,

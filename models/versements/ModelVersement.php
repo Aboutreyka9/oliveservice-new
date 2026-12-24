@@ -24,6 +24,7 @@ class ModelVersement extends BaseModel
             $params = [];
             $conds = [];
             Context::applyTripleFilter('v', $conds, $params, true, false);
+            Context::applySessionFilter('v', $conds, $params);
             if (!empty($conds)) $sql .= " AND " . implode(' AND ', $conds);
             $sql .= " ORDER BY v.created_at_versement DESC, v.id_versement DESC";
 

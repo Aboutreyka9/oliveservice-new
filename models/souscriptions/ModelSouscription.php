@@ -47,6 +47,12 @@ class ModelSouscription extends BaseModel
                 $params[] = $annee;
             }
 
+            $session = Context::session();
+            if (!empty($session)) {
+                $sql .= " AND s.session_code = ?";
+                $params[] = $session;
+            }
+
             if (!empty($userCode)) {
                 $sql .= " AND (
                     EXISTS (
@@ -189,6 +195,7 @@ class ModelSouscription extends BaseModel
             $params = [];
             $conds = [];
             Context::applyTripleFilter('s', $conds, $params, true);
+            Context::applySessionFilter('s', $conds, $params);
             if (!empty($conds)) $sql .= " AND " . implode(' AND ', $conds);
             $sql .= " ORDER BY s.created_at_souscription DESC";
 
@@ -218,6 +225,7 @@ class ModelSouscription extends BaseModel
             $params = [];
             $conds = [];
             Context::applyTripleFilter('s', $conds, $params, true);
+            Context::applySessionFilter('s', $conds, $params);
             if (!empty($conds)) $sql .= " AND " . implode(' AND ', $conds);
             $sql .= " ORDER BY s.created_at_souscription DESC";
 

@@ -26,6 +26,7 @@ class CaisseCommercialController extends BaseController
         $params = [];
         $conds = [];
         Context::applyTripleFilter('c', $conds, $params, true);
+        Context::applySessionFilter('c', $conds, $params);
         if (!empty($conds)) {
             $sql .= " AND " . implode(' AND ', $conds);
         }
@@ -355,6 +356,7 @@ class CaisseCommercialController extends BaseController
             'statut_caisse' => 'ouverte',
             'user_code' => $userCode,
             'annee_code' => $anneeCode,
+            'session_code' => Context::session() ?: null,
             'etablissement_code' => $etabCode,
             'zone_code' => Context::zone()
         ];
@@ -469,21 +471,22 @@ class CaisseCommercialController extends BaseController
                 $stmtUpV->execute([(int)$montantPot, $dateToday, $observations, $existingV['id_versement']]);
             } else {
                 $codeVersement = $this->validator->generateCode('versements_commerciaux', 'code_versement_commercial', 'VRS-', 8);
+                $sessionCode = Context::session() ?: null;
                 $stmtInsV = $db->prepare("
                     INSERT INTO versements_commerciaux (
                         code_versement_commercial, caisse_code, montant_versement, commercial_code,
                         periode_versement, statut_versement, etablissement_code, user_code,
-                        created_at_versement, zone_code, user_validate, date_validation, commentaire_validation, annee_code
+                        created_at_versement, zone_code, user_validate, date_validation, commentaire_validation, annee_code, session_code
                     ) VALUES (
                         ?, ?, ?, ?,
                         ?, 'En attente', ?, ?,
-                        NOW(), ?, '', '1000-01-01 00:00:00', ?, ?
+                        NOW(), ?, '', '1000-01-01 00:00:00', ?, ?, ?
                     )
                 ");
                 $stmtInsV->execute([
                     $codeVersement, $codeCaisse, (int)$montantPot, $userCode,
                     $dateToday, $etabCode, $userCode,
-                    $zoneCode, $observations, $anneeCode
+                    $zoneCode, $observations, $anneeCode, $sessionCode
                 ]);
             }
 
@@ -774,6 +777,7 @@ class CaisseCommercialController extends BaseController
                         'statut_caisse'          => 'ouverte',
                         'user_code'              => $userCode,
                         'annee_code'             => $anneeCode,
+                        'session_code'           => Context::session() ?: null,
                         'etablissement_code'     => $etabCode,
                         'zone_code'              => $zoneCode
                     ];

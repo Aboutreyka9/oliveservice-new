@@ -1,24 +1,55 @@
 <?php
-  // Récupération des années (en cours / active et clôturées) pour le sélecteur rapide de session
+  // Récupération des années et de leurs sessions pour le sélecteur rapide Année - Session
   $currentSessionAnneeCode = Context::annee();
+  $currentSessionCode = Context::session();
+  $isNavCommercial = Context::isCommercial();
+  $navAllowedStatuts = $isNavCommercial ? ['actif', 'planifie'] : ['actif', 'planifie', 'cloture'];
+  $navAnneeSessions = [];
   $navAnnees = [];
   try {
       $dbNav = (new Database())->getCon();
+      $placeholdersStatut = implode(',', array_fill(0, count($navAllowedStatuts), '?'));
       $sqlNav = "SELECT code_annee, libelle_annee, statut_annee 
                  FROM annees 
-                 WHERE statut_annee IN ('actif', 'cloture')";
-      $paramsNav = [];
+                 WHERE statut_annee IN ($placeholdersStatut)";
+      $paramsNav = $navAllowedStatuts;
       $etabNav = Context::etablissement();
       if (!empty($etabNav)) {
           $sqlNav .= " AND (etablissement_code = ? OR etablissement_code IS NULL OR etablissement_code = '')";
           $paramsNav[] = $etabNav;
       }
-      $sqlNav .= " ORDER BY (statut_annee = 'actif') DESC, date_debut_annee DESC, id_annee DESC";
+      $sqlNav .= " ORDER BY (statut_annee = 'actif') DESC, (statut_annee = 'planifie') DESC, date_debut_annee DESC, id_annee DESC";
       $stmtNav = $dbNav->prepare($sqlNav);
       $stmtNav->execute($paramsNav);
       $navAnnees = $stmtNav->fetchAll(PDO::FETCH_ASSOC) ?: [];
+
+      if (!empty($navAnnees)) {
+          $anneeCodesList = array_column($navAnnees, 'code_annee');
+          $phAnnees = implode(',', array_fill(0, count($anneeCodesList), '?'));
+          $sqlNavSess = "SELECT code_session, libelle_session, annee_code, statut_session 
+                         FROM sessions 
+                         WHERE annee_code IN ($phAnnees)";
+          $paramsNavSess = $anneeCodesList;
+          if (!empty($etabNav)) {
+              $sqlNavSess .= " AND etablissement_code = ?";
+              $paramsNavSess[] = $etabNav;
+          }
+          $zoneNav = Context::zone();
+          if (!empty($zoneNav)) {
+              $sqlNavSess .= " AND zone_code = ?";
+              $paramsNavSess[] = $zoneNav;
+          }
+          $sqlNavSess .= " ORDER BY (statut_session = 'actif') DESC, id_session DESC";
+          $stmtNavSess = $dbNav->prepare($sqlNavSess);
+          $stmtNavSess->execute($paramsNavSess);
+          $rowsNavSess = $stmtNavSess->fetchAll(PDO::FETCH_ASSOC) ?: [];
+          foreach ($rowsNavSess as $rs) {
+              $navAnneeSessions[$rs['annee_code']][] = $rs;
+          }
+      }
   } catch (\Throwable $e) {
       $navAnnees = [];
+      $navAnneeSessions = [];
   }
 
   $currentAnneeStatut = 'actif';
@@ -30,6 +61,11 @@
           break;
       }
   }
+  $navBadgeBg = $currentAnneeStatut === 'actif' ? '#F0FDF4' : ($currentAnneeStatut === 'planifie' ? '#EFF6FF' : '#F8FAFC');
+  $navBadgeBorder = $currentAnneeStatut === 'actif' ? '#86EFAC' : ($currentAnneeStatut === 'planifie' ? '#93C5FD' : '#CBD5E1');
+  $navBadgeIcon = $currentAnneeStatut === 'actif' ? 'calendar-check' : ($currentAnneeStatut === 'planifie' ? 'calendar-clock' : 'archive');
+  $navBadgeIconColor = $currentAnneeStatut === 'actif' ? '#059669' : ($currentAnneeStatut === 'planifie' ? '#2563EB' : '#64748B');
+  $navBadgeTitle = $currentAnneeStatut === 'actif' ? 'Exercice actif courant' : ($currentAnneeStatut === 'planifie' ? 'Exercice planifié' : 'Exercice clôturé (Archives)');
 ?>
 <?php if (!empty($_SESSION['flash_success'])): ?>
   <script>
@@ -96,25 +132,37 @@
         </div>
     </div>
     <div class="topbar-actions">
-        <!-- SÉLECTEUR D'ANNÉE / EXERCICE CONTEXTUEL -->
+        <!-- SÉLECTEUR D'ANNÉE / SESSION CONTEXTUEL -->
         <div class="nav-year-switcher-wrap" style="position: relative; display: flex; align-items: center;">
-            <div style="display: inline-flex; align-items: center; gap: 7px; background: <?= $currentAnneeStatut === 'actif' ? '#F0FDF4' : '#F8FAFC' ?>; border: 1.5px solid <?= $currentAnneeStatut === 'actif' ? '#86EFAC' : '#CBD5E1' ?>; border-radius: 10px; padding: 4px 10px; height: 36px; box-sizing: border-box; transition: all 0.2s ease;" title="<?= $currentAnneeStatut === 'actif' ? 'Exercice actif courant' : 'Exercice clôturé (Archives)' ?>">
-                <i data-lucide="<?= $currentAnneeStatut === 'actif' ? 'calendar-check' : 'archive' ?>" style="width: 16px; height: 16px; color: <?= $currentAnneeStatut === 'actif' ? '#059669' : '#64748B' ?>; flex-shrink: 0;"></i>
-                <select id="navYearSwitcher" style="border: none; background: transparent; font-size: 13px; font-weight: 700; color: #0F172A; outline: none; cursor: pointer; padding: 0 4px 0 0; line-height: 1;">
+            <div style="display: inline-flex; align-items: center; gap: 7px; background: <?= $navBadgeBg ?>; border: 1.5px solid <?= $navBadgeBorder ?>; border-radius: 10px; padding: 4px 10px; height: 36px; box-sizing: border-box; transition: all 0.2s ease;" title="<?= $navBadgeTitle ?>">
+                <i data-lucide="<?= $navBadgeIcon ?>" style="width: 16px; height: 16px; color: <?= $navBadgeIconColor ?>; flex-shrink: 0;"></i>
+                <select id="navYearSwitcher" style="border: none; background: transparent; font-size: 13px; font-weight: 700; color: #0F172A; outline: none; cursor: pointer; padding: 0 4px 0 0; line-height: 1; max-width: 260px;">
                     <?php if (empty($navAnnees)): ?>
-                        <option value="<?= htmlspecialchars($currentSessionAnneeCode) ?>">
+                        <option value="<?= htmlspecialchars($currentSessionAnneeCode . '|' . $currentSessionCode) ?>">
                             <?= htmlspecialchars($currentAnneeLibelle) ?>
                         </option>
                     <?php else: ?>
                         <?php foreach ($navAnnees as $na): ?>
                             <?php 
-                                $isSel = ($na['code_annee'] === $currentSessionAnneeCode);
-                                $isActifOpt = ($na['statut_annee'] === 'actif');
-                                $label = ($isActifOpt ? '🟢 ' : '📁 ') . htmlspecialchars($na['libelle_annee']) . ($isActifOpt ? ' (En cours)' : ' (Clôturé)');
+                                $aCode = $na['code_annee'];
+                                $aLib = $na['libelle_annee'];
+                                $aStat = $na['statut_annee'];
+                                $prefixIcon = $aStat === 'actif' ? '🟢 ' : ($aStat === 'planifie' ? '🗓️ ' : '📁 ');
+                                $statusTag = $aStat === 'actif' ? 'En cours' : ($aStat === 'planifie' ? 'Planifié' : 'Clôturé');
+                                $sessionsForYear = $navAnneeSessions[$aCode] ?? [];
                             ?>
-                            <option value="<?= htmlspecialchars($na['code_annee']) ?>" <?= $isSel ? 'selected' : '' ?>>
-                                <?= $label ?>
-                            </option>
+                            <optgroup label="<?= $prefixIcon . htmlspecialchars($aLib) . ' (' . $statusTag . ')' ?>">
+                                <?php foreach ($sessionsForYear as $ns): ?>
+                                    <?php $isSelSess = ($aCode === $currentSessionAnneeCode && $ns['code_session'] === $currentSessionCode); ?>
+                                    <option value="<?= htmlspecialchars($aCode . '|' . $ns['code_session']) ?>" <?= $isSelSess ? 'selected' : '' ?>>
+                                        <?= $prefixIcon . htmlspecialchars($aLib . ' - ' . $ns['libelle_session']) ?>
+                                    </option>
+                                <?php endforeach; ?>
+                                <?php $isSelAll = ($aCode === $currentSessionAnneeCode && $currentSessionCode === ''); ?>
+                                <option value="<?= htmlspecialchars($aCode . '|') ?>" <?= $isSelAll ? 'selected' : '' ?>>
+                                    <?= $prefixIcon . htmlspecialchars($aLib . ' - Toutes les sessions') ?>
+                                </option>
+                            </optgroup>
                         <?php endforeach; ?>
                     <?php endif; ?>
                 </select>
@@ -504,14 +552,17 @@ document.addEventListener('DOMContentLoaded', function() {
     var yearSwitcher = document.getElementById('navYearSwitcher');
     if (yearSwitcher) {
         yearSwitcher.addEventListener('change', function() {
-            var selectedCode = this.value;
+            var parts = (this.value || '').split('|');
+            var selectedAnnee = parts[0] || '';
+            var selectedSession = parts.length > 1 ? (parts[1] || '') : '';
             var csrfToken = document.getElementById('csrf_token') ? document.getElementById('csrf_token').value : '';
 
             yearSwitcher.disabled = true;
             yearSwitcher.style.opacity = '0.5';
 
             var formData = new URLSearchParams();
-            formData.append('code_annee', selectedCode);
+            formData.append('code_annee', selectedAnnee);
+            formData.append('code_session', selectedSession);
             if (csrfToken) {
                 formData.append('csrf_token', csrfToken);
             }

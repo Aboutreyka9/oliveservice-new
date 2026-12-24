@@ -411,6 +411,7 @@ class VersementController extends BaseController
             'statut_versement' => 'En attente',
             'etablissement_code' => $etabCode,
             'annee_code' => $anneeCode,
+            'session_code' => !empty($data['session_code']) ? trim($data['session_code']) : (Context::session() ?: null),
             'user_code' => $userCode,
             'created_at_versement' => date('Y-m-d H:i:s'),
             'user_validate' => '',

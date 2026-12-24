@@ -93,6 +93,7 @@ class ModelHome extends BaseModel
             $sqlPacks = "SELECT COUNT(*) FROM packs WHERE statut_pack = 'actif'";
             $pPacks = []; $condsPacks = [];
             Context::applyTripleFilter('', $condsPacks, $pPacks);
+            Context::applySessionFilter('', $condsPacks, $pPacks);
             if (!empty($condsPacks)) $sqlPacks .= " AND " . implode(' AND ', $condsPacks);
             $totalPacks = $this->safeCount($db, $sqlPacks, $pPacks);
 
@@ -107,6 +108,7 @@ class ModelHome extends BaseModel
                 $params = [];
                 $conds = [];
                 Context::applyTripleFilter('sub', $conds, $params, false);
+                Context::applySessionFilter('sub', $conds, $params);
                 if (!empty($conds)) {
                     $sql .= " AND " . implode(' AND ', $conds);
                 }
@@ -157,6 +159,7 @@ class ModelHome extends BaseModel
             ";
             $pCotisVal = []; $condsCotisVal = [];
             Context::applyTripleFilter('cc', $condsCotisVal, $pCotisVal, true, false);
+            Context::applySessionFilter('sub', $condsCotisVal, $pCotisVal);
             if (!empty($condsCotisVal)) $sqlCotisVal .= " AND " . implode(' AND ', $condsCotisVal);
             $totalCotisationsValidees = $this->safeSum($db, $sqlCotisVal, $pCotisVal);
 
@@ -170,6 +173,7 @@ class ModelHome extends BaseModel
             ";
             $pCotisAtt = []; $condsCotisAtt = [];
             Context::applyTripleFilter('cc', $condsCotisAtt, $pCotisAtt, true, false);
+            Context::applySessionFilter('sub', $condsCotisAtt, $pCotisAtt);
             if (!empty($condsCotisAtt)) $sqlCotisAtt .= " AND " . implode(' AND ', $condsCotisAtt);
             $totalCotisationsEnAttente = $this->safeSum($db, $sqlCotisAtt, $pCotisAtt);
 
@@ -183,6 +187,7 @@ class ModelHome extends BaseModel
             ";
             $pCotisAll = []; $condsCotisAll = [];
             Context::applyTripleFilter('cc', $condsCotisAll, $pCotisAll, true, false);
+            Context::applySessionFilter('sub', $condsCotisAll, $pCotisAll);
             if (!empty($condsCotisAll)) $sqlCotisAll .= " AND " . implode(' AND ', $condsCotisAll);
             $totalCotisationsGlobales = $this->safeSum($db, $sqlCotisAll, $pCotisAll);
 
@@ -202,12 +207,14 @@ class ModelHome extends BaseModel
             $sqlVersVal = "SELECT COALESCE(SUM(montant_versement), 0) FROM versements_commerciaux WHERE statut_versement = 'valide'";
             $pVersVal = []; $condsVersVal = [];
             Context::applyTripleFilter('', $condsVersVal, $pVersVal, true, false);
+            Context::applySessionFilter('', $condsVersVal, $pVersVal);
             if (!empty($condsVersVal)) $sqlVersVal .= " AND " . implode(' AND ', $condsVersVal);
             $totalVersements = $this->safeSum($db, $sqlVersVal, $pVersVal);
 
             $sqlVersAtt = "SELECT COALESCE(SUM(montant_versement), 0) FROM versements_commerciaux WHERE statut_versement = 'En attente'";
             $pVersAtt = []; $condsVersAtt = [];
             Context::applyTripleFilter('', $condsVersAtt, $pVersAtt, true, false);
+            Context::applySessionFilter('', $condsVersAtt, $pVersAtt);
             if (!empty($condsVersAtt)) $sqlVersAtt .= " AND " . implode(' AND ', $condsVersAtt);
             $totalVersementsEnAttente = $this->safeSum($db, $sqlVersAtt, $pVersAtt);
 
@@ -215,6 +222,7 @@ class ModelHome extends BaseModel
             $sqlDepenses = "SELECT COALESCE(SUM(montant_depense), 0) FROM depenses WHERE statut_depense != 'inactif'";
             $pDepenses = []; $condsDepenses = [];
             Context::applyTripleFilter('', $condsDepenses, $pDepenses, false);
+            Context::applySessionFilter('', $condsDepenses, $pDepenses);
             if (!empty($condsDepenses)) $sqlDepenses .= " AND " . implode(' AND ', $condsDepenses);
             $totalDepenses = $this->safeSum($db, $sqlDepenses, $pDepenses);
 
@@ -225,12 +233,14 @@ class ModelHome extends BaseModel
             $sqlDist = "SELECT COUNT(*) FROM distributions WHERE 1=1";
             $pDist = []; $condsDist = [];
             Context::applyTripleFilter('', $condsDist, $pDist, false);
+            Context::applySessionFilter('', $condsDist, $pDist);
             if (!empty($condsDist)) $sqlDist .= " AND " . implode(' AND ', $condsDist);
             $totalDistributions = $this->safeCount($db, $sqlDist, $pDist);
 
             $sqlDistVal = "SELECT COUNT(*) FROM distributions WHERE statut_distribution = 'valide'";
             $pDistVal = []; $condsDistVal = [];
             Context::applyTripleFilter('', $condsDistVal, $pDistVal, false);
+            Context::applySessionFilter('', $condsDistVal, $pDistVal);
             if (!empty($condsDistVal)) $sqlDistVal .= " AND " . implode(' AND ', $condsDistVal);
             $totalDistributionsValidees = $this->safeCount($db, $sqlDistVal, $pDistVal);
 
@@ -278,6 +288,7 @@ class ModelHome extends BaseModel
             ";
             $pAttJour = []; $condsAttJour = [];
             Context::applyTripleFilter('s', $condsAttJour, $pAttJour, true);
+            Context::applySessionFilter('s', $condsAttJour, $pAttJour);
             if (!empty($condsAttJour)) $sqlAttJour .= " AND " . implode(' AND ', $condsAttJour);
             $montantAttenduJournee = $this->safeSum($db, $sqlAttJour, $pAttJour);
 
@@ -296,6 +307,7 @@ class ModelHome extends BaseModel
             ";
             $pAttAnn = []; $condsAttAnn = [];
             Context::applyTripleFilter('s', $condsAttAnn, $pAttAnn, true);
+            Context::applySessionFilter('s', $condsAttAnn, $pAttAnn);
             if (!empty($condsAttAnn)) $sqlAttAnn .= " AND " . implode(' AND ', $condsAttAnn);
             $montantAttenduAnnee = $this->safeSum($db, $sqlAttAnn, $pAttAnn);
 
@@ -310,11 +322,14 @@ class ModelHome extends BaseModel
             ";
             $pCotisToday = []; $condsCotisToday = [];
             Context::applyTripleFilter('cc', $condsCotisToday, $pCotisToday, true, false);
+            Context::applySessionFilter('sub', $condsCotisToday, $pCotisToday);
             if (!empty($condsCotisToday)) $sqlCotisToday .= " AND " . implode(' AND ', $condsCotisToday);
             $totalCotisationsAujourdhui = $this->safeSum($db, $sqlCotisToday, $pCotisToday);
 
             return [
                 'annee_code'                      => $anneeCode,
+                'session_code'                    => Context::session(),
+                'session_libelle'                 => Context::sessionLibelle(),
                 'total_clients'                   => $totalClients,
                 'total_packs'                     => $totalPacks,
                 'total_souscriptions'             => $totalSouscriptions,
@@ -378,6 +393,7 @@ class ModelHome extends BaseModel
             $params = [];
             $conds = [];
             Context::applyTripleFilter('c', $conds, $params, true, false);
+            Context::applySessionFilter('s', $conds, $params);
             if (!empty($conds)) $sql .= " AND " . implode(' AND ', $conds);
             $limitInt = max(1, (int)$limit);
             $sql .= " ORDER BY c.id_cautisation_client DESC LIMIT $limitInt";
@@ -402,6 +418,7 @@ class ModelHome extends BaseModel
             $params = [];
             $conds = [];
             Context::applyTripleFilter('v', $conds, $params, true, false);
+            Context::applySessionFilter('v', $conds, $params);
             if (!empty($conds)) $sql .= " AND " . implode(' AND ', $conds);
             $limitInt = max(1, (int)$limit);
             $sql .= " ORDER BY v.id_versement DESC LIMIT $limitInt";
@@ -425,6 +442,7 @@ class ModelHome extends BaseModel
             $params = [];
             $conds = [];
             Context::applyTripleFilter('d', $conds, $params, false);
+            Context::applySessionFilter('d', $conds, $params);
             if (!empty($conds)) $sql .= " AND " . implode(' AND ', $conds);
             $limitInt = max(1, (int)$limit);
             $sql .= " ORDER BY d.id_depense DESC LIMIT $limitInt";
@@ -449,6 +467,7 @@ class ModelHome extends BaseModel
             $params = [];
             $conds = [];
             Context::applyTripleFilter('v', $conds, $params, true, false);
+            Context::applySessionFilter('v', $conds, $params);
             if (!empty($conds)) $sql .= " AND " . implode(' AND ', $conds);
             $limitInt = max(1, (int)$limit);
             $sql .= " ORDER BY v.id_versement DESC LIMIT $limitInt";
@@ -478,6 +497,7 @@ class ModelHome extends BaseModel
             $params = [];
             $conds  = [];
             Context::applyTripleFilter('d', $conds, $params, false);
+            Context::applySessionFilter('d', $conds, $params);
             if (!empty($conds)) $sql .= " AND " . implode(' AND ', $conds);
             $limitInt = max(1, (int)$limit);
             $sql .= " ORDER BY d.id_distribution DESC LIMIT $limitInt";

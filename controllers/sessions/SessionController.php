@@ -282,11 +282,11 @@ class SessionController extends BaseController
         }
 
         $currentAnneeCode = $item['annee_code'] ?? '';
-        $sqlAnnees = "SELECT * FROM annees WHERE statut_annee = 'actif'";
+        $sqlAnnees = "SELECT * FROM annees WHERE statut_annee IN ('actif', 'planifie')";
         if (!empty($currentAnneeCode)) {
             $sqlAnnees .= " OR code_annee = " . $this->model->getCon()->quote($currentAnneeCode);
         }
-        $sqlAnnees .= " ORDER BY id_annee DESC";
+        $sqlAnnees .= " ORDER BY (statut_annee = 'actif') DESC, id_annee DESC";
 
         $annees = $this->model->getCon()->query($sqlAnnees)->fetchAll(PDO::FETCH_ASSOC);
         $zones = $this->model->getCon()->query("SELECT * FROM zones ORDER BY libelle_zone ASC")->fetchAll(PDO::FETCH_ASSOC);
@@ -301,7 +301,7 @@ class SessionController extends BaseController
     public function formulaire()
     {
         $this->requirePermission('GESTIONNAIRE_MANAGE_SESSIONS');
-        $annees = $this->model->getCon()->query("SELECT * FROM annees WHERE statut_annee = 'actif' ORDER BY id_annee DESC")->fetchAll(PDO::FETCH_ASSOC);
+        $annees = $this->model->getCon()->query("SELECT * FROM annees WHERE statut_annee IN ('actif', 'planifie') ORDER BY (statut_annee = 'actif') DESC, id_annee DESC")->fetchAll(PDO::FETCH_ASSOC);
         $zones = $this->model->getCon()->query("SELECT * FROM zones ORDER BY libelle_zone ASC")->fetchAll(PDO::FETCH_ASSOC);
         $this->loadView('../views/sessions/edit.php', [
             'item' => [],

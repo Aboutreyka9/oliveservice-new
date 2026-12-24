@@ -29,6 +29,7 @@ class ModelDistribution extends BaseModel
             $params = [];
             $conds = [];
             Context::applyTripleFilter('d', $conds, $params, false);
+            Context::applySessionFilter('s', $conds, $params);
             if (!empty($conds)) $sql .= " AND " . implode(' AND ', $conds);
             $sql .= " GROUP BY d.id_distribution ORDER BY d.created_at_distribution DESC";
 
@@ -68,6 +69,7 @@ class ModelDistribution extends BaseModel
             $params = [];
             $conds = [];
             Context::applyTripleFilter('s', $conds, $params, false);
+            Context::applySessionFilter('s', $conds, $params);
             if (!empty($conds)) {
                 $sql .= " AND " . implode(' AND ', $conds);
             }

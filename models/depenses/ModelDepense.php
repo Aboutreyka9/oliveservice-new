@@ -22,6 +22,7 @@ class ModelDepense extends BaseModel
             $params = [];
             $conds = [];
             Context::applyTripleFilter('d', $conds, $params, false);
+            Context::applySessionFilter('d', $conds, $params);
             if (!empty($conds)) $sql .= " AND " . implode(' AND ', $conds);
             $sql .= " ORDER BY d.created_at_depense DESC, d.id_depense DESC";
 
