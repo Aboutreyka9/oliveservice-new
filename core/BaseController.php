@@ -13,7 +13,7 @@ abstract class BaseController
 
     abstract protected function resolveModel();
 
-    protected function requirePost(bool $checkCsrf = true): void
+    protected function requirePost(bool $checkCsrf = true, bool $allowClosedAnnee = false): void
     {
         if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
             if ($this->isAjax()) {
@@ -29,6 +29,23 @@ abstract class BaseController
             } else {
                 $this->renderError('Jeton de sécurité CSRF expiré ou invalide. Veuillez rafraîchir la page et réessayer.', 419);
             }
+        }
+
+        if (!$allowClosedAnnee) {
+            $this->requireOpenAnnee();
+            if (!empty($_POST['annee_code'])) {
+                $this->requireOpenAnnee(trim((string)$_POST['annee_code']));
+            }
+        }
+    }
+
+    /**
+     * Bloque toute opération d'écriture si l'exercice (session ou cible) est clôturé.
+     */
+    protected function requireOpenAnnee(?string $anneeCode = null): void
+    {
+        if (Context::isAnneeCloturee($anneeCode)) {
+            $this->error("Cet exercice est clôturé (lecture seule). Aucune création, modification ou suppression n'est autorisée.", 403);
         }
     }
 

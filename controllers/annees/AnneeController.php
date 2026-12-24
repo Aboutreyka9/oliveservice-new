@@ -31,7 +31,7 @@ class AnneeController extends BaseController
 
     public function add()
     {
-        $this->requirePost(false);
+        $this->requirePost(false, true);
         $this->requirePermission('GESTIONNAIRE_MANAGE_ANNEES');
         $data = $_POST;
         unset($data['csrf_token']);
@@ -157,7 +157,7 @@ class AnneeController extends BaseController
 
     public function changer()
     {
-        $this->requirePost(false);
+        $this->requirePost(false, true);
         $this->requirePermission('GESTIONNAIRE_MANAGE_ANNEES');
         $id = (int)$this->post('id');
         $statut = $this->post('statut');
@@ -188,7 +188,7 @@ class AnneeController extends BaseController
     public function switchSession()
     {
         $this->requireAuth();
-        $this->requirePost(false);
+        $this->requirePost(false, true);
         $code = trim((string)($this->post('code_annee') ?? ''));
         $sessionCode = trim((string)($this->post('code_session') ?? ''));
         if (empty($code)) {

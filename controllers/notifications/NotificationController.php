@@ -77,7 +77,7 @@ class NotificationController extends BaseController
      */
     public function marquerLu()
     {
-        $this->requirePost(false);
+        $this->requirePost(false, true);
         $this->requireAuth();
 
         $id = (int)($this->post('id') ?? 0);
@@ -97,7 +97,7 @@ class NotificationController extends BaseController
      */
     public function marquerToutLu()
     {
-        $this->requirePost(false);
+        $this->requirePost(false, true);
         $this->requireAuth();
 
         $userCode  = Context::user();

@@ -2,6 +2,8 @@
 
 class Context
 {
+    private static array $anneeStatutCache = [];
+
     public const SCOPED_TABLES = [
         'caisses',
         'cautisation_clients',
@@ -370,6 +372,30 @@ class Context
             if (array_key_exists($field, $map) && (!isset($data[$field]) || $data[$field] === '' || $data[$field] === null)) {
                 $data[$field] = $map[$field];
             }
+        }
+    }
+
+    /**
+     * Indique si l'année d'activité (active en session ou passée en paramètre) est clôturée.
+     */
+    public static function isAnneeCloturee(?string $anneeCode = null): bool
+    {
+        $code = trim((string)($anneeCode ?? self::annee()));
+        if ($code === '') {
+            return false;
+        }
+        if (array_key_exists($code, self::$anneeStatutCache)) {
+            return self::$anneeStatutCache[$code] === 'cloture';
+        }
+        try {
+            $db = (new Database())->getCon();
+            $stmt = $db->prepare("SELECT statut_annee FROM annees WHERE code_annee = ? LIMIT 1");
+            $stmt->execute([$code]);
+            $statut = (string)($stmt->fetchColumn() ?: '');
+            self::$anneeStatutCache[$code] = $statut;
+            return $statut === 'cloture';
+        } catch (\Throwable $e) {
+            return false;
         }
     }
 }
