@@ -228,10 +228,7 @@ $(document).ready(function() {
         var html = '<div style="display:flex; flex-direction:column; align-items:center; gap:4px;">' +
                    '<span style="display:inline-flex; align-items:center; gap:4px; padding:4px 12px; border-radius:20px; font-weight:800; font-size:12px; ' + style + '">' +
                    '<i data-lucide="' + icon + '" style="width:13px; height:13px;"></i> ' + libelle + '</span>';
-        if (parseInt(row.verrouille_distribution || 0, 10) === 1) {
-          var lockTitle = row.locked_at_fmt ? ('Verrouillée le ' + row.locked_at_fmt) : 'Verrouillée';
-          html += '<span title="' + lockTitle + '" style="display:inline-flex; align-items:center; gap:3px; padding:2px 8px; border-radius:12px; font-weight:800; font-size:10.5px; background:#0F172A; color:#F8FAFC;"><i data-lucide="lock" style="width:10px; height:10px; color:#FBBF24;"></i> Verrouillée</span>';
-        }
+      
         html += '</div>';
         return html;
       }},
